@@ -23,6 +23,10 @@ import type {
   RegisterInput,
 } from "@/types/auth";
 import type {
+  ChatbotMessagePayload,
+  ChatbotMessageResponse,
+} from "@/types/chatbot";
+import type {
   ComplaintCategory,
   ComplaintRecord,
   FavouriteItem,
@@ -1495,4 +1499,33 @@ export async function downloadAdminReport(
   const filename = match?.[1] ?? `nearbite-region-report.${format}`;
   const blob = await res.blob();
   return { blob, filename };
+}
+
+// ----------------------------------------------------------------------
+// Customer Discovery Chatbot (#12)
+// ----------------------------------------------------------------------
+
+export function sendChatbotMessage(
+  payload: ChatbotMessagePayload,
+  token?: string | null,
+  signal?: AbortSignal,
+): Promise<ChatbotMessageResponse> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  return apiRequest<ChatbotMessageResponse>(
+    "/api/chatbot/message",
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+      cache: "no-store",
+      signal,
+    },
+    "Chatbot request failed",
+  );
 }
