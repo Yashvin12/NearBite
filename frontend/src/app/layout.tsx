@@ -3,6 +3,7 @@ import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { AuthProvider } from "@/components/AuthProvider";
 import { BottomNav } from "@/components/Navigation";
 import { NearBiteProvider } from "@/components/NearBiteProvider";
+import { ChatbotWidget } from "@/components/chatbot/ChatbotWidget";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -49,6 +50,7 @@ export default function RootLayout({
               {children}
             </div>
             <BottomNav />
+            <ChatbotWidget />
           </NearBiteProvider>
         </AuthProvider>
       </body>
