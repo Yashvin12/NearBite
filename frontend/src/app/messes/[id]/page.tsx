@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   BookmarkSimple,
@@ -17,22 +17,73 @@ import {
   Tag,
   WarningCircle,
 } from "@phosphor-icons/react";
+import { useAuth } from "@/components/AuthProvider";
 import { useNearBite } from "@/components/NearBiteProvider";
-import { getPreviewMessById } from "@/lib/api";
+import { fetchMessById } from "@/lib/api";
 import { formatCurrency, formatDistance } from "@/lib/pricing";
+import type { RankedMess } from "@/types/nearbite";
 
 export default function MessDetailPage() {
   const params = useParams<{ id: string }>();
-  const mess = getPreviewMessById(params.id);
-  const { isSaved, toggleSaved } = useNearBite();
+  const { token } = useAuth();
+  const { isSaved, toggleSaved, userCoords } = useNearBite();
   const [activeImage, setActiveImage] = useState(0);
+  const [mess, setMess] = useState<RankedMess | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    fetchMessById(params.id, userCoords, token)
+      .then((item) => {
+        if (!cancelled) setMess(item);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Could not load mess details.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [params.id, userCoords, token]);
+
+  if (loading) {
+    return (
+      <div className="mx-auto w-full max-w-3xl px-4 pt-6 space-y-4">
+        <div className="h-72 animate-pulse rounded-3xl bg-surface-warm" />
+        <div className="h-10 w-2/3 animate-pulse rounded-xl bg-surface-warm" />
+        <div className="h-28 animate-pulse rounded-2xl bg-surface-warm" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="mx-auto max-w-xl px-4 pt-16 text-center">
+        <h1 className="text-2xl font-bold text-ink">Unable to load mess</h1>
+        <p className="mt-2 text-sm text-ink-muted">{error}</p>
+        <Link
+          href="/search"
+          className="mt-5 inline-flex rounded-full bg-terracotta px-5 py-2.5 text-sm font-bold text-white"
+        >
+          Back to discovery
+        </Link>
+      </div>
+    );
+  }
 
   if (!mess) {
     return (
       <div className="mx-auto max-w-xl px-4 pt-16 text-center">
         <h1 className="text-2xl font-bold text-ink">Mess not found</h1>
         <p className="mt-2 text-sm text-ink-muted">
-          This listing may have moved or is not part of the preview catalog.
+          This listing may have moved or is no longer available.
         </p>
         <Link
           href="/search"
@@ -46,6 +97,13 @@ export default function MessDetailPage() {
 
   const saved = isSaved(mess.id);
   const hasDiscount = mess.pricing.discountAmount > 0 && mess.pricing.appliedCoupon !== null;
+
+  const ratingAxes = [
+    { label: "Taste", value: mess.ratings.taste },
+    { label: "Hygiene", value: mess.ratings.hygiene },
+    { label: "Quantity", value: mess.ratings.quantity },
+    { label: "Affordability", value: mess.ratings.affordability },
+  ];
 
   return (
     <div className="mx-auto w-full max-w-3xl pb-8 md:pt-6 md:px-6">
@@ -107,10 +165,16 @@ export default function MessDetailPage() {
           </span>
         </div>
 
-        <div className="mt-1.5 flex items-center gap-1.5 text-sm tabular-nums">
-          <Star size={16} weight="fill" className="text-amber" aria-hidden="true" />
-          <span className="font-bold text-ink">{mess.ratings.overall.toFixed(1)}</span>
-          <span className="text-ink-muted">({mess.ratings.reviewCount} reviews)</span>
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm tabular-nums">
+          <span className="inline-flex items-center gap-1">
+            <Star size={16} weight="fill" className="text-amber" aria-hidden="true" />
+            <span className="font-bold text-ink">{mess.ratings.overall.toFixed(1)}</span>
+            <span className="text-ink-muted">({mess.ratings.reviewCount} verified reviews)</span>
+          </span>
+          <span className="text-ink-subtle">·</span>
+          <span className="text-xs font-medium text-ink-muted">
+            {mess.orderCount} orders · {mess.visitCount} verified visits
+          </span>
         </div>
 
         <div className="mt-2 flex items-center gap-1.5 text-sm font-medium">
@@ -191,9 +255,7 @@ export default function MessDetailPage() {
         {/* About this mess */}
         <section className="mt-6">
           <h2 className="text-lg font-bold text-ink">About this mess</h2>
-          <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
-            {mess.about}
-          </p>
+          <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">{mess.about}</p>
 
           <dl className="mt-4 divide-y divide-border rounded-2xl border border-border bg-surface px-4 shadow-warm-sm">
             <div className="flex items-center justify-between gap-3 py-3 text-sm">
@@ -259,6 +321,32 @@ export default function MessDetailPage() {
             ))}
           </section>
         )}
+
+        {/* Multi-axis Ratings Breakdown */}
+        <section className="mt-5 rounded-2xl border border-border bg-surface p-4 shadow-warm-sm">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-ink">Verified Ratings Breakdown</h2>
+            <span className="text-xs font-medium text-ink-muted tabular-nums">
+              {mess.ratings.reviewCount} {mess.ratings.reviewCount === 1 ? "review" : "reviews"}
+            </span>
+          </div>
+          <div className="mt-3 space-y-2.5">
+            {ratingAxes.map((axis) => (
+              <div key={axis.label} className="grid grid-cols-12 items-center gap-2 text-xs">
+                <span className="col-span-4 font-medium text-ink-muted">{axis.label}</span>
+                <div className="col-span-6 h-2 overflow-hidden rounded-full bg-surface-warm">
+                  <div
+                    className="h-full rounded-full bg-amber transition-all"
+                    style={{ width: `${Math.min(100, (axis.value / 5) * 100)}%` }}
+                  />
+                </div>
+                <span className="col-span-2 text-right font-bold text-ink tabular-nums">
+                  {axis.value.toFixed(1)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
 
         {/* Primary CTA */}
         <div className="mt-6">

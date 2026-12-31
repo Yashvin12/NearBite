@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   BowlFood,
   CaretDown,
   CaretRight,
+  CookingPot,
   GraduationCap,
   House,
   Leaf,
@@ -15,14 +16,19 @@ import {
   Sparkle,
   Storefront,
   UserCircle,
-  CookingPot,
 } from "@phosphor-icons/react";
+import { useAuth } from "@/components/AuthProvider";
 import { BrandLogo } from "@/components/BrandLogo";
 import { DesktopNav } from "@/components/Navigation";
 import { useNearBite } from "@/components/NearBiteProvider";
 import { PopularMessCard } from "@/components/PopularMessCard";
-import { getLocalities, isPreviewMode, queryPreviewMesses } from "@/lib/api";
-import type { MealCategory } from "@/types/nearbite";
+import {
+  fetchDiscovery,
+  fetchLocalities,
+  getDefaultLocalityOptions,
+  isPreviewMode,
+} from "@/lib/api";
+import type { LocalityOption, MealCategory, RankedMess } from "@/types/nearbite";
 
 const CATEGORY_CHIPS: {
   key: MealCategory;
@@ -38,21 +44,70 @@ const CATEGORY_CHIPS: {
 
 export default function HomePage() {
   const router = useRouter();
-  const { locality, setLocality } = useNearBite();
+  const { token } = useAuth();
+  const { locality, setLocality, userCoords } = useNearBite();
   const [searchInput, setSearchInput] = useState("");
   const [activeCategory, setActiveCategory] = useState<MealCategory>("all");
   const [bannerSlide, setBannerSlide] = useState(0);
   const [localityOpen, setLocalityOpen] = useState(false);
 
-  const localities = useMemo(() => getLocalities(), []);
-  const popularMesses = useMemo(
-    () =>
-      queryPreviewMesses({
+  const [localities, setLocalities] = useState<LocalityOption[]>(() =>
+    getDefaultLocalityOptions(),
+  );
+  const [popularMesses, setPopularMesses] = useState<RankedMess[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchLocalities()
+      .then((items) => {
+        if (!cancelled && items.length > 0) {
+          setLocalities(items);
+        }
+      })
+      .catch(() => {
+        // Keep default locality coordinates if locality list cannot be fetched.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+
+    fetchDiscovery(
+      {
+        locality,
+        lat: userCoords?.lat,
+        lng: userCoords?.lng,
         category: activeCategory,
         sortBy: "nearest",
-      }).slice(0, 4),
-    [activeCategory],
-  );
+      },
+      token,
+    )
+      .then((items) => {
+        if (!cancelled) {
+          setPopularMesses(items.slice(0, 4));
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Could not load nearby messes.");
+          setPopularMesses([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [locality, userCoords, activeCategory, token]);
 
   function handleSearchSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -80,27 +135,27 @@ export default function HomePage() {
               className="inline-flex h-10 items-center gap-1.5 rounded-full border border-terracotta-border bg-terracotta-soft px-3 text-xs font-semibold text-ink-display transition-colors hover:bg-terracotta-border/60 sm:text-sm"
             >
               <MapPin size={15} weight="fill" className="text-terracotta" aria-hidden="true" />
-              <span>{locality}</span>
+              <span>{userCoords ? "Near you" : locality}</span>
               <CaretDown size={13} weight="bold" className="text-ink-muted" aria-hidden="true" />
             </button>
             {localityOpen && (
               <div className="absolute right-0 top-12 z-30 w-44 rounded-2xl border border-border bg-surface p-1.5 shadow-warm-md">
                 {localities.map((loc) => (
                   <button
-                    key={loc}
+                    key={loc.name}
                     type="button"
                     onClick={() => {
-                      setLocality(loc);
+                      setLocality(loc.name);
                       setLocalityOpen(false);
                     }}
                     className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors ${
-                      loc === locality
+                      !userCoords && loc.name === locality
                         ? "bg-terracotta-soft text-terracotta"
                         : "text-ink hover:bg-surface-warm"
                     }`}
                   >
-                    <span>{loc}</span>
-                    {loc === locality && (
+                    <span>{loc.name}</span>
+                    {!userCoords && loc.name === locality && (
                       <MapPin size={13} weight="fill" aria-hidden="true" />
                     )}
                   </button>
@@ -127,7 +182,7 @@ export default function HomePage() {
           {isPreviewMode() && (
             <p className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-[11px] font-semibold text-ink-muted">
               <Storefront size={13} weight="fill" className="text-terracotta" aria-hidden="true" />
-              UI Preview · Live backend connects in issues #2 &amp; #3
+              UI Preview · Set NEXT_PUBLIC_API_URL for live FastAPI data
             </p>
           )}
 
@@ -313,11 +368,23 @@ export default function HomePage() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4">
-          {popularMesses.map((mess) => (
-            <PopularMessCard key={mess.id} mess={mess} />
-          ))}
-        </div>
+        {loading ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4">
+            {[1, 2, 3, 4].map((idx) => (
+              <div key={idx} className="h-48 animate-pulse rounded-2xl bg-surface-warm" />
+            ))}
+          </div>
+        ) : error ? (
+          <div className="rounded-2xl border border-terracotta-border bg-terracotta-soft p-5 text-sm text-ink-display">
+            {error}
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4">
+            {popularMesses.map((mess) => (
+              <PopularMessCard key={mess.id} mess={mess} />
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

@@ -9,9 +9,16 @@ import {
   useState,
 } from "react";
 
+interface GeoPoint {
+  lat: number;
+  lng: number;
+}
+
 interface AppState {
   locality: string;
   setLocality: (value: string) => void;
+  userCoords: GeoPoint | null;
+  setUserCoords: (coords: GeoPoint | null) => void;
   savedIds: string[];
   toggleSaved: (id: string) => void;
   isSaved: (id: string) => boolean;
@@ -24,6 +31,7 @@ const AppContext = createContext<AppState | null>(null);
 
 export function NearBiteProvider({ children }: { children: React.ReactNode }) {
   const [locality, setLocalityState] = useState("Deccan");
+  const [userCoords, setUserCoords] = useState<GeoPoint | null>(null);
   const [savedIds, setSavedIds] = useState<string[]>([]);
 
   useEffect(() => {
@@ -46,6 +54,7 @@ export function NearBiteProvider({ children }: { children: React.ReactNode }) {
 
   const setLocality = useCallback((value: string) => {
     setLocalityState(value);
+    setUserCoords(null);
     try {
       window.localStorage.setItem(STORAGE_LOCALITY_KEY, value);
     } catch {
@@ -68,8 +77,8 @@ export function NearBiteProvider({ children }: { children: React.ReactNode }) {
   const isSaved = useCallback((id: string) => savedIds.includes(id), [savedIds]);
 
   const value = useMemo(
-    () => ({ locality, setLocality, savedIds, toggleSaved, isSaved }),
-    [locality, setLocality, savedIds, toggleSaved, isSaved],
+    () => ({ locality, setLocality, userCoords, setUserCoords, savedIds, toggleSaved, isSaved }),
+    [locality, setLocality, userCoords, setUserCoords, savedIds, toggleSaved, isSaved],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

@@ -98,6 +98,8 @@ export interface MessListing {
 
 export interface DiscoveryQuery {
   locality?: string;
+  lat?: number;
+  lng?: number;
   q?: string;
   category?: MealCategory;
   dietary?: DietaryPreference | "all";
@@ -108,6 +110,14 @@ export interface DiscoveryQuery {
   sortBy?: SortOption;
 }
 
+export interface LocalityOption {
+  name: string;
+  lat: number;
+  lng: number;
+}
+
 export interface RankedMess extends MessListing {
   pricing: EffectivePriceBreakdown;
+  bestValueScore?: number;
+  thaliItems?: string[];
 }

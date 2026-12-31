@@ -9,9 +9,26 @@ import type {
   OwnerSummary,
   RegisterInput,
 } from "@/types/auth";
-import type { DiscoveryQuery, MessListing, RankedMess } from "@/types/nearbite";
+import type {
+  Coupon,
+  DietaryPreference,
+  DiscoveryQuery,
+  LocalityOption,
+  MealCategory,
+  MessListing,
+  RankedMess,
+  WeeklyMenuEntry,
+} from "@/types/nearbite";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL;
+
+const FALLBACK_LOCALITY_COORDS: LocalityOption[] = [
+  { name: "Deccan", lat: 18.5167, lng: 73.8415 },
+  { name: "Kothrud", lat: 18.5074, lng: 73.8077 },
+  { name: "Shivajinagar", lat: 18.5308, lng: 73.8475 },
+  { name: "FC Road", lat: 18.5236, lng: 73.8411 },
+  { name: "Viman Nagar", lat: 18.5679, lng: 73.9143 },
+];
 
 export class ApiError extends Error {
   readonly status: number;
@@ -56,17 +73,193 @@ async function apiRequest<T>(
 }
 
 /**
- * Centralized NearBite API client seam.
- * When NEXT_PUBLIC_API_URL points at the FastAPI backend (tickets #2/#3),
- * discovery calls hit the real backend; otherwise the UI falls back to the
- * explicitly marked preview catalog so designers & teammates can iterate immediately.
+ * Preview mode is permitted strictly in non-production when NEXT_PUBLIC_API_URL is unset.
+ * Production builds and API-configured environments always query the FastAPI backend
+ * and surface explicit errors rather than falling back to fixture data.
  */
 export function isPreviewMode(): boolean {
-  return !API_BASE_URL;
+  return !API_BASE_URL && process.env.NODE_ENV !== "production";
+}
+
+function canUsePreviewFallback(): boolean {
+  return isPreviewMode();
 }
 
 export function getLocalities(): string[] {
   return PREVIEW_LOCALITIES;
+}
+
+export function getDefaultLocalityOptions(): LocalityOption[] {
+  return FALLBACK_LOCALITY_COORDS;
+}
+
+interface BackendCoupon {
+  code: string;
+  title: string;
+  discount_type: "flat" | "percent";
+  discount_value: number;
+  max_discount_cap: number | null;
+  min_order_value: number;
+  applicable_categories: DietaryPreference[];
+  expires_at: string;
+  usage_count: number;
+  usage_limit: number;
+  is_active: boolean;
+}
+
+interface BackendMealSlot {
+  label: string;
+  time_window: string;
+  items: string[];
+  quantity_note: string;
+}
+
+interface BackendWeeklyMenuDay {
+  day_key: string;
+  day_short: string;
+  date_label: string;
+  dietary: DietaryPreference;
+  lunch: BackendMealSlot;
+  dinner: BackendMealSlot;
+}
+
+interface BackendDiscoveredMess {
+  id: string;
+  mess_id: number;
+  slug: string;
+  name: string;
+  locality: string;
+  address: string;
+  distance_meters: number;
+  distance_km: number;
+  is_open: boolean;
+  is_verified: boolean;
+  closes_at: string;
+  timings: string;
+  meal_plan: string;
+  phone: string;
+  coordinates: { lat: number; lng: number };
+  categories: MealCategory[];
+  dietary: DietaryPreference;
+  tags: string[];
+  about: string;
+  hero_images: string[];
+  thumbnail: string;
+  menu_image: string;
+  signature_thali_id: number;
+  signature_thali_name: string;
+  thali_items: string[];
+  original_price: number;
+  effective_price: number;
+  verified_item_count: number;
+  order_count: number;
+  visit_count: number;
+  best_value_score: number;
+  ratings: {
+    overall: number;
+    review_count: number;
+    taste: number;
+    hygiene: number;
+    quantity: number;
+    affordability: number;
+  };
+  coupons: BackendCoupon[];
+  pricing: {
+    original_price: number;
+    discount_amount: number;
+    fee_amount: number;
+    final_price: number;
+    applied_coupon: BackendCoupon | null;
+    rejected_coupons: { code: string; reason: string }[];
+  };
+  weekly_menu: BackendWeeklyMenuDay[];
+}
+
+function mapCoupon(coupon: BackendCoupon): Coupon {
+  return {
+    code: coupon.code,
+    title: coupon.title,
+    discountType: coupon.discount_type,
+    discountValue: coupon.discount_value,
+    maxDiscountCap: coupon.max_discount_cap ?? undefined,
+    minOrderValue: coupon.min_order_value,
+    applicableCategories: coupon.applicable_categories,
+    expiresAt: coupon.expires_at,
+    usageCount: coupon.usage_count,
+    usageLimit: coupon.usage_limit,
+    isActive: coupon.is_active,
+  };
+}
+
+function mapWeeklyMenuDay(day: BackendWeeklyMenuDay): WeeklyMenuEntry {
+  return {
+    dayKey: day.day_key,
+    dayShort: day.day_short,
+    dateLabel: day.date_label,
+    dietary: day.dietary,
+    lunch: {
+      label: day.lunch.label,
+      timeWindow: day.lunch.time_window,
+      items: day.lunch.items,
+      quantityNote: day.lunch.quantity_note,
+    },
+    dinner: {
+      label: day.dinner.label,
+      timeWindow: day.dinner.time_window,
+      items: day.dinner.items,
+      quantityNote: day.dinner.quantity_note,
+    },
+  };
+}
+
+function mapDiscoveredMess(raw: BackendDiscoveredMess): RankedMess {
+  return {
+    id: raw.slug || raw.id,
+    name: raw.name,
+    locality: raw.locality,
+    address: raw.address,
+    distanceMeters: raw.distance_meters,
+    isOpen: raw.is_open,
+    isVerified: raw.is_verified,
+    closesAt: raw.closes_at,
+    timings: raw.timings,
+    mealPlan: raw.meal_plan,
+    phone: raw.phone,
+    coordinates: raw.coordinates,
+    categories: raw.categories,
+    dietary: raw.dietary,
+    tags: raw.tags,
+    about: raw.about,
+    heroImages: raw.hero_images,
+    thumbnail: raw.thumbnail,
+    menuImage: raw.menu_image,
+    signatureThaliName: raw.signature_thali_name,
+    thaliItems: raw.thali_items,
+    originalPrice: raw.original_price,
+    verifiedItemCount: raw.verified_item_count,
+    orderCount: raw.order_count,
+    visitCount: raw.visit_count,
+    bestValueScore: raw.best_value_score,
+    ratings: {
+      overall: raw.ratings.overall,
+      reviewCount: raw.ratings.review_count,
+      taste: raw.ratings.taste,
+      hygiene: raw.ratings.hygiene,
+      quantity: raw.ratings.quantity,
+      affordability: raw.ratings.affordability,
+    },
+    coupons: raw.coupons.map(mapCoupon),
+    pricing: {
+      originalPrice: raw.pricing.original_price,
+      discountAmount: raw.pricing.discount_amount,
+      finalPrice: raw.pricing.final_price,
+      appliedCoupon: raw.pricing.applied_coupon
+        ? mapCoupon(raw.pricing.applied_coupon)
+        : null,
+      rejectedCoupons: raw.pricing.rejected_coupons,
+    },
+    weeklyMenu: raw.weekly_menu.map(mapWeeklyMenuDay),
+  };
 }
 
 function rankMess(mess: MessListing): RankedMess {
@@ -107,7 +300,6 @@ export function queryPreviewMesses(query: DiscoveryQuery = {}): RankedMess[] {
   }
 
   if (query.maxPrice !== undefined) {
-    // Crucial NearBite rule: budget filters compare Effective Price, not Original Price.
     results = results.filter((m) => m.pricing.finalPrice <= query.maxPrice!);
   }
 
@@ -163,12 +355,34 @@ export function getPreviewMessById(id: string): RankedMess | null {
   return found ? rankMess(found) : null;
 }
 
-export async function fetchDiscovery(query: DiscoveryQuery = {}): Promise<RankedMess[]> {
-  if (!API_BASE_URL) {
+function authHeader(token?: string | null): HeadersInit | undefined {
+  return token ? { Authorization: `Bearer ${token}` } : undefined;
+}
+
+export async function fetchLocalities(): Promise<LocalityOption[]> {
+  if (canUsePreviewFallback()) {
+    return FALLBACK_LOCALITY_COORDS;
+  }
+  return apiRequest<LocalityOption[]>(
+    "/api/discovery/localities",
+    { cache: "no-store" },
+    "Localities request failed",
+  );
+}
+
+export async function fetchDiscovery(
+  query: DiscoveryQuery = {},
+  token?: string | null,
+): Promise<RankedMess[]> {
+  if (canUsePreviewFallback()) {
     return queryPreviewMesses(query);
   }
   const params = new URLSearchParams();
   if (query.q) params.set("q", query.q);
+  if (query.locality) params.set("locality", query.locality);
+  if (query.lat !== undefined) params.set("lat", String(query.lat));
+  if (query.lng !== undefined) params.set("lng", String(query.lng));
+  if (query.category && query.category !== "all") params.set("category", query.category);
   if (query.dietary && query.dietary !== "all") params.set("dietary", query.dietary);
   if (query.maxDistanceKm !== undefined) params.set("radius_km", String(query.maxDistanceKm));
   if (query.maxPrice !== undefined) params.set("max_price", String(query.maxPrice));
@@ -176,11 +390,67 @@ export async function fetchDiscovery(query: DiscoveryQuery = {}): Promise<Ranked
   if (query.openOnly) params.set("open_only", "true");
   if (query.sortBy) params.set("sort_by", query.sortBy);
 
-  return apiRequest<RankedMess[]>(
+  const raw = await apiRequest<BackendDiscoveredMess[]>(
     `/api/discovery?${params.toString()}`,
-    { cache: "no-store" },
+    { cache: "no-store", headers: authHeader(token) },
     "Discovery request failed",
   );
+  return raw.map(mapDiscoveredMess);
+}
+
+export async function fetchMessById(
+  id: string,
+  coords?: { lat: number; lng: number } | null,
+  token?: string | null,
+): Promise<RankedMess | null> {
+  if (canUsePreviewFallback()) {
+    return getPreviewMessById(id);
+  }
+  const params = new URLSearchParams();
+  if (coords) {
+    params.set("lat", String(coords.lat));
+    params.set("lng", String(coords.lng));
+  }
+  const suffix = params.toString() ? `?${params.toString()}` : "";
+  try {
+    const raw = await apiRequest<BackendDiscoveredMess>(
+      `/api/messes/${encodeURIComponent(id)}${suffix}`,
+      { cache: "no-store", headers: authHeader(token) },
+      "Mess detail request failed",
+    );
+    return mapDiscoveredMess(raw);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      return null;
+    }
+    throw err;
+  }
+}
+
+export async function fetchComparison(
+  ids: string[],
+  coords?: { lat: number; lng: number } | null,
+  token?: string | null,
+): Promise<RankedMess[]> {
+  if (ids.length === 0) {
+    return [];
+  }
+  if (canUsePreviewFallback()) {
+    return queryPreviewMesses()
+      .filter((m) => ids.includes(m.id))
+      .sort((a, b) => a.pricing.finalPrice - b.pricing.finalPrice);
+  }
+  const params = new URLSearchParams({ ids: ids.join(",") });
+  if (coords) {
+    params.set("lat", String(coords.lat));
+    params.set("lng", String(coords.lng));
+  }
+  const raw = await apiRequest<BackendDiscoveredMess[]>(
+    `/api/discovery/compare?${params.toString()}`,
+    { cache: "no-store", headers: authHeader(token) },
+    "Comparison request failed",
+  );
+  return raw.map(mapDiscoveredMess);
 }
 
 export function requestOtp(
