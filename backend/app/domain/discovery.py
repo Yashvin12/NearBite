@@ -2,6 +2,7 @@ import enum
 import hashlib
 import json
 import math
+import secrets
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
@@ -42,6 +43,13 @@ DEFAULT_CENTER_LAT = 18.5167
 DEFAULT_CENTER_LNG = 73.8415
 DEFAULT_RADIUS_KM = 25.0
 DISCOVERY_CACHE_TTL_SECONDS = 30
+DISCOVERY_CACHE_VERSION_KEY = "discovery:version"
+
+
+def bump_discovery_cache(cache: CachePort | None) -> None:
+    """Invalidate cached discovery entries after engagement/catalog mutations."""
+    if cache is not None:
+        cache.set(DISCOVERY_CACHE_VERSION_KEY, secrets.token_hex(6), ttl_seconds=3600)
 
 SUPPORTED_LOCALITIES: tuple[tuple[str, float, float], ...] = (
     ("Deccan", 18.5167, 73.8415),
@@ -294,7 +302,9 @@ class DiscoveryEngine:
         return GeoOrigin(lat=DEFAULT_CENTER_LAT, lng=DEFAULT_CENTER_LNG)
 
     def _cache_key(self, filters: DiscoveryFilters, origin: GeoOrigin) -> str:
+        version = self._cache.get(DISCOVERY_CACHE_VERSION_KEY) if self._cache is not None else None
         payload = {
+            "v": version or "0",
             "q": (filters.q or "").strip().lower(),
             "locality": (filters.locality or "").strip().lower(),
             "lat": round(origin.lat, 4),

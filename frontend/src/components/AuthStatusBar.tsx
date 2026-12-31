@@ -13,6 +13,7 @@ const ROLE_LABELS = {
 
 const PORTAL_LINKS = [
   { href: "/", label: "Customer Discovery" },
+  { href: "/orders", label: "Orders & Activity" },
   { href: "/owner", label: "Mess Owner Portal" },
   { href: "/admin", label: "Regional Admin Portal" },
 ] as const;

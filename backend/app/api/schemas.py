@@ -1,8 +1,8 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from app.db.models import DietaryPreference, OtpPurpose, UserRole
+from app.db.models import DietaryPreference, OtpPurpose, SubscriptionPlan, UserRole
 
 
 class OtpRequestPayload(BaseModel):
@@ -190,3 +190,179 @@ class DiscoveredMessResponse(BaseModel):
     coupons: list[CouponResponse]
     pricing: EffectivePriceResponse
     weekly_menu: list[WeeklyMenuDayResponse]
+
+
+class OrderCreatePayload(BaseModel):
+    mess_id: str | int
+    thali_id: int | None = None
+    coupon_code: str | None = Field(default=None, max_length=40)
+
+
+class OrderRepeatPayload(BaseModel):
+    coupon_code: str | None = Field(default=None, max_length=40)
+
+
+class OrderResponse(BaseModel):
+    id: int
+    customer_id: int
+    mess_id: int
+    mess_slug: str
+    mess_name: str
+    thali_id: int
+    thali_name: str
+    coupon_code: str | None = None
+    original_price: float
+    discount_amount: float
+    fee_amount: float
+    final_price: float
+    status: str
+    payment_status: str
+    created_at: datetime
+
+
+class SubscriptionCreatePayload(BaseModel):
+    mess_id: str | int
+    thali_id: int | None = None
+    plan_type: SubscriptionPlan
+    start_date: date | None = None
+
+
+class SubscriptionResponse(BaseModel):
+    id: int
+    customer_id: int
+    mess_id: int
+    mess_slug: str
+    mess_name: str
+    thali_id: int
+    thali_name: str
+    plan_type: str
+    status: str
+    start_date: date
+    end_date: date
+    price_per_cycle: float
+    created_at: datetime
+
+
+class QrTokenResponse(BaseModel):
+    token: str
+    mess_id: int
+    mess_slug: str
+    mess_name: str
+    expires_at: datetime
+    expires_in_seconds: int
+
+
+class VisitVerifyPayload(BaseModel):
+    mess_id: str | int
+    token: str = Field(min_length=8, max_length=512)
+
+
+class VerifiedVisitResponse(BaseModel):
+    id: int
+    customer_id: int
+    mess_id: int
+    mess_slug: str
+    mess_name: str
+    verified_at: datetime
+    mess_visit_count: int = 0
+
+
+class ReviewCreatePayload(BaseModel):
+    taste: int = Field(ge=1, le=5)
+    hygiene: int = Field(ge=1, le=5)
+    quantity: int = Field(ge=1, le=5)
+    affordability: int = Field(ge=1, le=5)
+    comment: str = Field(default="", max_length=1000)
+
+
+class ReviewEligibilityResponse(BaseModel):
+    can_review: bool
+    already_reviewed: bool
+    has_completed_order: bool
+    has_verified_visit: bool
+    verified_via: str | None = None
+    reason: str | None = None
+
+
+class VerifiedReviewResponse(BaseModel):
+    id: int
+    customer_id: int
+    customer_name: str
+    mess_id: int
+    mess_slug: str
+    order_id: int | None = None
+    visit_id: int | None = None
+    verified_via: str
+    taste: int
+    hygiene: int
+    quantity: int
+    affordability: int
+    overall: float
+    comment: str
+    created_at: datetime
+
+
+class MessReviewsResponse(BaseModel):
+    mess_id: int
+    mess_slug: str
+    overall: float
+    review_count: int
+    taste: float
+    hygiene: float
+    quantity: float
+    affordability: float
+    reviews: list[VerifiedReviewResponse]
+
+
+class FavouriteToggleResponse(BaseModel):
+    mess_id: int
+    mess_slug: str
+    is_favourite: bool
+
+
+class FavouriteItemResponse(BaseModel):
+    mess_id: int
+    mess_slug: str
+    mess_name: str
+    locality: str
+    created_at: datetime
+
+
+class NotificationResponse(BaseModel):
+    id: int
+    user_id: int
+    notification_type: str
+    title: str
+    body: str
+    is_read: bool
+    created_at: datetime
+
+
+class NotificationsListResponse(BaseModel):
+    unread_count: int
+    items: list[NotificationResponse]
+
+
+class MarkAllReadResponse(BaseModel):
+    updated_count: int
+
+
+class ComplaintCreatePayload(BaseModel):
+    mess_id: str | int
+    category: str = Field(min_length=2, max_length=60)
+    description: str = Field(min_length=10, max_length=2000)
+
+
+class ComplaintResponse(BaseModel):
+    id: int
+    customer_id: int
+    mess_id: int
+    mess_slug: str
+    mess_name: str
+    category: str
+    description: str
+    status: str
+    owner_response: str | None = None
+    admin_notes: str | None = None
+    created_at: datetime
+    resolved_at: datetime | None = None

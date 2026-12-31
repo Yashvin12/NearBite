@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import {
   ArrowLeft,
   BookmarkSimple,
@@ -13,12 +13,15 @@ import {
   MapPin,
   NavigationArrow,
   Phone,
+  Receipt,
   Star,
   Tag,
   WarningCircle,
 } from "@phosphor-icons/react";
 import { useAuth } from "@/components/AuthProvider";
+import { MessEngagementSection } from "@/components/MessEngagementSection";
 import { useNearBite } from "@/components/NearBiteProvider";
+import { OrderSubscribeSheet } from "@/components/OrderSubscribeSheet";
 import { fetchMessById } from "@/lib/api";
 import { formatCurrency, formatDistance } from "@/lib/pricing";
 import type { RankedMess } from "@/types/nearbite";
@@ -29,35 +32,32 @@ export default function MessDetailPage() {
   const { isSaved, toggleSaved, userCoords } = useNearBite();
   const [activeImage, setActiveImage] = useState(0);
   const [activeDayKey, setActiveDayKey] = useState("today");
+  const [orderSheetOpen, setOrderSheetOpen] = useState(false);
   const [mess, setMess] = useState<RankedMess | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
+  const loadMess = useCallback(async () => {
     setError(null);
-    fetchMessById(params.id, userCoords, token)
-      .then((item) => {
-        if (!cancelled) {
-          setMess(item);
-          if (item && item.weeklyMenu.length > 0) {
-            setActiveDayKey(item.weeklyMenu[0].dayKey);
-          }
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Could not load mess details.");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
+    try {
+      const item = await fetchMessById(params.id, userCoords, token);
+      setMess(item);
+      if (item && item.weeklyMenu.length > 0) {
+        setActiveDayKey((prev) =>
+          item.weeklyMenu.some((d) => d.dayKey === prev) ? prev : item.weeklyMenu[0].dayKey,
+        );
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Could not load mess details.");
+    } finally {
+      setLoading(false);
+    }
   }, [params.id, userCoords, token]);
+
+  useEffect(() => {
+    setLoading(true);
+    void loadMess();
+  }, [loadMess]);
 
   if (loading) {
     return (
@@ -424,16 +424,35 @@ export default function MessDetailPage() {
           </section>
         )}
 
-        {/* Primary CTA */}
-        <div className="mt-6">
+        {/* Primary CTAs */}
+        <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => setOrderSheetOpen(true)}
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-terracotta py-3.5 text-[15px] font-bold text-white shadow-cta transition-colors hover:bg-terracotta-dark"
+          >
+            <Receipt size={18} weight="bold" aria-hidden="true" />
+            <span>Order / Subscribe</span>
+          </button>
           <Link
             href={`/messes/${mess.id}/menu`}
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-terracotta py-3.5 text-[15px] font-bold text-white shadow-cta transition-colors hover:bg-terracotta-dark"
+            className="flex w-full items-center justify-center gap-2 rounded-full border border-terracotta-border bg-terracotta-soft py-3.5 text-[15px] font-bold text-terracotta transition-colors hover:bg-surface"
           >
             <CalendarBlank size={18} weight="bold" aria-hidden="true" />
             <span>View Today&apos;s Menu</span>
           </Link>
         </div>
+
+        {/* QR Visits, Verified Reviews & Complaints */}
+        <Suspense fallback={<div className="mt-6 h-32 animate-pulse rounded-2xl bg-surface-warm" />}>
+          <MessEngagementSection mess={mess} onMessMutated={() => void loadMess()} />
+        </Suspense>
+
+        <OrderSubscribeSheet
+          mess={mess}
+          open={orderSheetOpen}
+          onClose={() => setOrderSheetOpen(false)}
+        />
       </div>
     </div>
   );

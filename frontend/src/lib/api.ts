@@ -10,6 +10,22 @@ import type {
   RegisterInput,
 } from "@/types/auth";
 import type {
+  ComplaintCategory,
+  ComplaintRecord,
+  FavouriteItem,
+  FavouriteToggleResult,
+  MessReviewsSummary,
+  NotificationItem,
+  NotificationsPayload,
+  OrderRecord,
+  QrTokenResult,
+  ReviewEligibility,
+  SubscriptionPlan,
+  SubscriptionRecord,
+  VerifiedReviewRecord,
+  VerifiedVisitRecord,
+} from "@/types/engagement";
+import type {
   Coupon,
   DietaryPreference,
   DiscoveryQuery,
@@ -530,5 +546,293 @@ export function fetchAdminSummary(token: string): Promise<AdminSummary> {
     "/api/admin/summary",
     { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
     "Admin summary request failed",
+  );
+}
+
+// ----------------------------------------------------------------------
+// Orders & Repeat Orders (#4)
+// ----------------------------------------------------------------------
+
+export function placeOrder(
+  token: string,
+  input: { mess_id: string | number; thali_id?: number; coupon_code?: string },
+): Promise<OrderRecord> {
+  return apiRequest<OrderRecord>(
+    "/api/orders",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(input),
+    },
+    "Could not place order",
+  );
+}
+
+export function fetchOrders(token: string): Promise<OrderRecord[]> {
+  return apiRequest<OrderRecord[]>(
+    "/api/orders",
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load orders",
+  );
+}
+
+export function repeatOrder(
+  token: string,
+  orderId: number,
+  couponCode?: string,
+): Promise<OrderRecord> {
+  return apiRequest<OrderRecord>(
+    `/api/orders/${orderId}/repeat`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(couponCode ? { coupon_code: couponCode } : {}),
+    },
+    "Could not repeat order",
+  );
+}
+
+export function cancelOrder(token: string, orderId: number): Promise<OrderRecord> {
+  return apiRequest<OrderRecord>(
+    `/api/orders/${orderId}/cancel`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    },
+    "Could not cancel order",
+  );
+}
+
+// ----------------------------------------------------------------------
+// Subscriptions (#4)
+// ----------------------------------------------------------------------
+
+export function createSubscription(
+  token: string,
+  input: { mess_id: string | number; thali_id?: number; plan_type: SubscriptionPlan; start_date?: string },
+): Promise<SubscriptionRecord> {
+  return apiRequest<SubscriptionRecord>(
+    "/api/subscriptions",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(input),
+    },
+    "Could not create subscription",
+  );
+}
+
+export function fetchSubscriptions(token: string): Promise<SubscriptionRecord[]> {
+  return apiRequest<SubscriptionRecord[]>(
+    "/api/subscriptions",
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load subscriptions",
+  );
+}
+
+export function cancelSubscription(
+  token: string,
+  subscriptionId: number,
+): Promise<SubscriptionRecord> {
+  return apiRequest<SubscriptionRecord>(
+    `/api/subscriptions/${subscriptionId}/cancel`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    },
+    "Could not cancel subscription",
+  );
+}
+
+// ----------------------------------------------------------------------
+// QR Verified Visits (#4)
+// ----------------------------------------------------------------------
+
+export function issueQrToken(token: string, messId: string): Promise<QrTokenResult> {
+  return apiRequest<QrTokenResult>(
+    `/api/messes/${encodeURIComponent(messId)}/qr-token`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    },
+    "Could not issue QR token",
+  );
+}
+
+export function verifyQrVisit(
+  token: string,
+  input: { mess_id: string | number; token: string },
+): Promise<VerifiedVisitRecord> {
+  return apiRequest<VerifiedVisitRecord>(
+    "/api/visits/verify",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(input),
+    },
+    "QR verification failed",
+  );
+}
+
+export function fetchVerifiedVisits(token: string): Promise<VerifiedVisitRecord[]> {
+  return apiRequest<VerifiedVisitRecord[]>(
+    "/api/visits",
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load verified visits",
+  );
+}
+
+// ----------------------------------------------------------------------
+// Verified Reviews (#4)
+// ----------------------------------------------------------------------
+
+export function fetchMessReviews(messId: string): Promise<MessReviewsSummary> {
+  return apiRequest<MessReviewsSummary>(
+    `/api/messes/${encodeURIComponent(messId)}/reviews`,
+    { cache: "no-store" },
+    "Could not load reviews",
+  );
+}
+
+export function fetchReviewEligibility(
+  token: string,
+  messId: string,
+): Promise<ReviewEligibility> {
+  return apiRequest<ReviewEligibility>(
+    `/api/messes/${encodeURIComponent(messId)}/reviews/eligibility`,
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not check review eligibility",
+  );
+}
+
+export function submitVerifiedReview(
+  token: string,
+  messId: string,
+  input: {
+    taste: number;
+    hygiene: number;
+    quantity: number;
+    affordability: number;
+    comment: string;
+  },
+): Promise<VerifiedReviewRecord> {
+  return apiRequest<VerifiedReviewRecord>(
+    `/api/messes/${encodeURIComponent(messId)}/reviews`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(input),
+    },
+    "Could not submit review",
+  );
+}
+
+// ----------------------------------------------------------------------
+// Favourites (#4)
+// ----------------------------------------------------------------------
+
+export function fetchFavourites(token: string): Promise<FavouriteItem[]> {
+  return apiRequest<FavouriteItem[]>(
+    "/api/favourites",
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load favourites",
+  );
+}
+
+export function toggleFavouriteApi(
+  token: string,
+  messId: string,
+): Promise<FavouriteToggleResult> {
+  return apiRequest<FavouriteToggleResult>(
+    `/api/favourites/${encodeURIComponent(messId)}/toggle`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    },
+    "Could not update favourite",
+  );
+}
+
+// ----------------------------------------------------------------------
+// Notifications (#4)
+// ----------------------------------------------------------------------
+
+export function fetchNotifications(token: string): Promise<NotificationsPayload> {
+  return apiRequest<NotificationsPayload>(
+    "/api/notifications",
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load notifications",
+  );
+}
+
+export function markNotificationRead(
+  token: string,
+  notificationId: number,
+): Promise<NotificationItem> {
+  return apiRequest<NotificationItem>(
+    `/api/notifications/${notificationId}/read`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    },
+    "Could not mark notification read",
+  );
+}
+
+export function markAllNotificationsRead(
+  token: string,
+): Promise<{ updated_count: number }> {
+  return apiRequest<{ updated_count: number }>(
+    "/api/notifications/read-all",
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    },
+    "Could not mark notifications read",
+  );
+}
+
+// ----------------------------------------------------------------------
+// Complaints (#4)
+// ----------------------------------------------------------------------
+
+export function createComplaint(
+  token: string,
+  input: { mess_id: string | number; category: ComplaintCategory; description: string },
+): Promise<ComplaintRecord> {
+  return apiRequest<ComplaintRecord>(
+    "/api/complaints",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(input),
+    },
+    "Could not submit complaint",
+  );
+}
+
+export function fetchComplaints(token: string): Promise<ComplaintRecord[]> {
+  return apiRequest<ComplaintRecord[]>(
+    "/api/complaints",
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load complaints",
   );
 }

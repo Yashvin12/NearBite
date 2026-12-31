@@ -6,15 +6,24 @@ import {
   Heart,
   House,
   MagnifyingGlass,
+  Receipt,
   Storefront,
   UserCircle,
 } from "@phosphor-icons/react";
 import { useNearBite } from "@/components/NearBiteProvider";
 
-const NAV_ITEMS = [
+const MOBILE_NAV_ITEMS = [
+  { href: "/", label: "Home", icon: House },
+  { href: "/search", label: "Search", icon: MagnifyingGlass },
+  { href: "/orders", label: "Orders", icon: Receipt },
+  { href: "/saved", label: "Saved", icon: Heart },
+] as const;
+
+const DESKTOP_NAV_ITEMS = [
   { href: "/", label: "Home", icon: House },
   { href: "/search", label: "Search", icon: MagnifyingGlass },
   { href: "/messes", label: "Messes", icon: Storefront },
+  { href: "/orders", label: "Orders", icon: Receipt },
   { href: "/saved", label: "Saved", icon: Heart },
 ] as const;
 
@@ -28,7 +37,7 @@ export function BottomNav() {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-md md:hidden"
     >
       <div className="mx-auto grid max-w-md grid-cols-4 gap-1">
-        {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+        {MOBILE_NAV_ITEMS.map(({ href, label, icon: Icon }) => {
           const isActive =
             href === "/" ? pathname === "/" : pathname.startsWith(href);
           return (
@@ -68,7 +77,7 @@ export function DesktopNav() {
 
   return (
     <div className="hidden items-center gap-1 md:flex">
-      {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+      {DESKTOP_NAV_ITEMS.map(({ href, label, icon: Icon }) => {
         const isActive =
           href === "/" ? pathname === "/" : pathname.startsWith(href);
         return (
