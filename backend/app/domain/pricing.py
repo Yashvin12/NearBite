@@ -92,9 +92,11 @@ class PricingEngine:
         self,
         coupon: CouponSpec,
         *,
+        customer_redemption_by_coupon_id: Mapping[int, int] | None = None,
+        customer_redemption_by_code: Mapping[str, int] | None = None,
         now: datetime | None = None,
     ) -> bool:
-        """True only when a coupon is active, inside its validity window, and has remaining usage."""
+        """True only when a coupon is active, inside its validity window, and redeemable."""
         current_time = _ensure_utc(now or utcnow())
         if not coupon.is_active:
             return False
@@ -104,6 +106,16 @@ class PricingEngine:
             return False
         if coupon.usage_count >= coupon.usage_limit:
             return False
+        if coupon.per_customer_limit > 0:
+            id_counts = customer_redemption_by_coupon_id or {}
+            code_counts = customer_redemption_by_code or {}
+            used = 0
+            if coupon.coupon_id is not None and coupon.coupon_id in id_counts:
+                used = id_counts[coupon.coupon_id]
+            elif coupon.code in code_counts:
+                used = code_counts[coupon.code]
+            if used >= coupon.per_customer_limit:
+                return False
         return True
 
     def _rejection_reason(
@@ -111,7 +123,7 @@ class PricingEngine:
         *,
         coupon: CouponSpec,
         original_price: Decimal,
-        dietary_value: str,
+        eligible_categories: set[str],
         customer_used: int,
         current_time: datetime,
     ) -> str | None:
@@ -129,7 +141,7 @@ class PricingEngine:
             return f"Min order {_format_inr(coupon.min_order_value)}"
         if coupon.applicable_categories:
             allowed = {cat.strip().lower() for cat in coupon.applicable_categories}
-            if dietary_value not in allowed:
+            if eligible_categories.isdisjoint(allowed):
                 return f"Only for {', '.join(coupon.applicable_categories)}"
         return None
 
@@ -151,6 +163,7 @@ class PricingEngine:
         original_price: Decimal,
         dietary_preference: DietaryPreference | str,
         coupons: Sequence[CouponSpec],
+        item_categories: Sequence[str] = (),
         customer_redemption_by_coupon_id: Mapping[int, int] | None = None,
         customer_redemption_by_code: Mapping[str, int] | None = None,
         fee_amount: Decimal = Decimal("0.00"),
@@ -169,6 +182,9 @@ class PricingEngine:
             if isinstance(dietary_preference, DietaryPreference)
             else str(dietary_preference)
         ).strip().lower()
+        eligible_categories = {dietary_value} | {
+            cat.strip().lower() for cat in item_categories if cat.strip()
+        }
         current_time = _ensure_utc(now or utcnow())
         id_counts = customer_redemption_by_coupon_id or {}
         code_counts = customer_redemption_by_code or {}
@@ -187,7 +203,7 @@ class PricingEngine:
             reason = self._rejection_reason(
                 coupon=coupon,
                 original_price=base_price,
-                dietary_value=dietary_value,
+                eligible_categories=eligible_categories,
                 customer_used=customer_used,
                 current_time=current_time,
             )

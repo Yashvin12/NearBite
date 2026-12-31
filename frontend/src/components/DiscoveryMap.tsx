@@ -114,12 +114,12 @@ export function DiscoveryMap({
           : "#ECE3DA";
       const fg = isSelected || (mess.isOpen && isLowest) ? "#FFFFFF" : "#2B1B14";
       const border = isSelected
-        ? "#14532D"
+        ? "#1F7A46"
         : isLowest
           ? "#9E3C1D"
           : mess.isOpen
             ? "#B84A27"
-            : "#C9BBB0";
+            : "#78675F";
 
       const pinIcon = L.divIcon({
         className: "",
@@ -140,7 +140,7 @@ export function DiscoveryMap({
             <span style="font-size:11px;font-weight:700;color:${mess.isOpen ? "#1F7A46" : "#78675F"};">${mess.isOpen ? "Open" : "Closed"}</span>
           </div>
           <div style="margin-top:4px;font-size:12px;color:#78675F;font-variant-numeric:tabular-nums;">
-            ${escapeHtml(formatDistance(mess.distanceMeters))} · ${mess.verifiedItemCount} items · ★ ${mess.ratings.overall.toFixed(1)}
+            ${escapeHtml(formatDistance(mess.distanceMeters))} · ${mess.verifiedItemCount} items · Rating ${mess.ratings.overall.toFixed(1)}
           </div>
           <div style="margin-top:6px;font-size:16px;font-weight:800;color:#2B1B14;font-variant-numeric:tabular-nums;">
             ${escapeHtml(formatCurrency(mess.pricing.finalPrice))} <span style="font-size:11px;font-weight:500;color:#78675F;">effective / meal</span>

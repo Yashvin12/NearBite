@@ -27,6 +27,7 @@ export default function SavedPage() {
         locality,
         lat: userCoords?.lat,
         lng: userCoords?.lng,
+        maxDistanceKm: 50,
       },
       token,
     )

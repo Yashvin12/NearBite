@@ -28,6 +28,7 @@ export default function MessDetailPage() {
   const { token } = useAuth();
   const { isSaved, toggleSaved, userCoords } = useNearBite();
   const [activeImage, setActiveImage] = useState(0);
+  const [activeDayKey, setActiveDayKey] = useState("today");
   const [mess, setMess] = useState<RankedMess | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +39,12 @@ export default function MessDetailPage() {
     setError(null);
     fetchMessById(params.id, userCoords, token)
       .then((item) => {
-        if (!cancelled) setMess(item);
+        if (!cancelled) {
+          setMess(item);
+          if (item && item.weeklyMenu.length > 0) {
+            setActiveDayKey(item.weeklyMenu[0].dayKey);
+          }
+        }
       })
       .catch((err: unknown) => {
         if (!cancelled) {
@@ -83,7 +89,7 @@ export default function MessDetailPage() {
       <div className="mx-auto max-w-xl px-4 pt-16 text-center">
         <h1 className="text-2xl font-bold text-ink">Mess not found</h1>
         <p className="mt-2 text-sm text-ink-muted">
-          This listing may have moved or is no longer available.
+          This mess may have moved or is no longer available.
         </p>
         <Link
           href="/search"
@@ -347,6 +353,76 @@ export default function MessDetailPage() {
             ))}
           </div>
         </section>
+
+        {/* Weekly Menu Preview */}
+        {mess.weeklyMenu.length > 0 && (
+          <section className="mt-5 rounded-2xl border border-border bg-surface p-4 shadow-warm-sm">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-ink">Weekly Menu</h2>
+              <Link
+                href={`/messes/${mess.id}/menu`}
+                className="text-xs font-semibold text-terracotta hover:text-terracotta-dark"
+              >
+                Full menu view
+              </Link>
+            </div>
+            <div
+              role="tablist"
+              aria-label="Weekly menu preview"
+              className="no-scrollbar mt-3 flex gap-1.5 overflow-x-auto pb-1"
+            >
+              {mess.weeklyMenu.map((day) => {
+                const selected = day.dayKey === activeDayKey;
+                return (
+                  <button
+                    key={day.dayKey}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => setActiveDayKey(day.dayKey)}
+                    className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      selected
+                        ? "border-terracotta-border bg-terracotta-soft text-terracotta"
+                        : "border-border bg-canvas text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    {day.dayShort}
+                  </button>
+                );
+              })}
+            </div>
+            {(() => {
+              const day =
+                mess.weeklyMenu.find((d) => d.dayKey === activeDayKey) ?? mess.weeklyMenu[0];
+              return (
+                <div className="mt-3 space-y-2 text-xs">
+                  <div className="rounded-xl bg-canvas p-3">
+                    <p className="font-bold text-ink">
+                      {day.lunch.label}{" "}
+                      <span className="font-normal text-ink-muted tabular-nums">
+                        ({day.lunch.timeWindow})
+                      </span>
+                    </p>
+                    <p className="mt-1 text-ink-muted">
+                      {day.lunch.items.length > 0 ? day.lunch.items.join(", ") : "Not scheduled"}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-canvas p-3">
+                    <p className="font-bold text-ink">
+                      {day.dinner.label}{" "}
+                      <span className="font-normal text-ink-muted tabular-nums">
+                        ({day.dinner.timeWindow})
+                      </span>
+                    </p>
+                    <p className="mt-1 text-ink-muted">
+                      {day.dinner.items.length > 0 ? day.dinner.items.join(", ") : "Not scheduled"}
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
+          </section>
+        )}
 
         {/* Primary CTA */}
         <div className="mt-6">

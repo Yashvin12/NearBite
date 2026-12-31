@@ -1,6 +1,7 @@
 import enum
 import hashlib
 import json
+import math
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
@@ -16,7 +17,6 @@ from app.db.models import (
     Coupon,
     CouponRedemption,
     DietaryPreference,
-    DiscountType,
     MealSlotType,
     MenuItem,
     Mess,
@@ -90,6 +90,12 @@ class DiscoveryFilters:
 
 
 @dataclass(frozen=True)
+class GeoOrigin:
+    lat: float
+    lng: float
+
+
+@dataclass(frozen=True)
 class _AggregatedRatings:
     overall: float
     review_count: int
@@ -97,6 +103,18 @@ class _AggregatedRatings:
     hygiene: float
     quantity: float
     affordability: float
+
+
+@dataclass(frozen=True)
+class _BatchContext:
+    thalis_by_mess: dict[int, list[Thali]]
+    thali_items_by_thali: dict[int, list[str]]
+    coupons_by_mess: dict[int, list[CouponSpec]]
+    customer_redemptions: dict[int, int]
+    order_counts: dict[int, int]
+    visit_counts: dict[int, int]
+    ratings_by_mess: dict[int, _AggregatedRatings]
+    weekly_by_mess: dict[int, list[WeeklyMenuEntry]]
 
 
 def _derive_categories(mess: Mess, dietary: DietaryPreference) -> list[str]:
@@ -174,8 +192,6 @@ def _compute_best_value_score(
     order_count: int,
     visit_count: int,
 ) -> float:
-    import math
-
     price_score = max(0.0, 140.0 - float(final_price)) * 1.1
     item_score = verified_item_count * 6.0
     rating_score = overall_rating * 14.0
@@ -259,24 +275,30 @@ class DiscoveryEngine:
     def list_localities(self) -> list[LocalityInfo]:
         return [LocalityInfo(name=name, lat=lat, lng=lng) for name, lat, lng in SUPPORTED_LOCALITIES]
 
-    def _resolve_origin(self, filters: DiscoveryFilters) -> tuple[float, float]:
-        if filters.lat is not None and filters.lng is not None:
-            return filters.lat, filters.lng
-        if filters.locality:
-            coords = LOCALITY_LOOKUP.get(filters.locality.strip().lower())
+    def _resolve_origin(
+        self,
+        *,
+        lat: float | None = None,
+        lng: float | None = None,
+        locality: str | None = None,
+    ) -> GeoOrigin:
+        if lat is not None and lng is not None:
+            return GeoOrigin(lat=lat, lng=lng)
+        if locality:
+            coords = LOCALITY_LOOKUP.get(locality.strip().lower())
             if coords is not None:
-                return coords
+                return GeoOrigin(lat=coords[0], lng=coords[1])
         region = self._db.scalar(select(Region).where(Region.is_active.is_(True)).limit(1))
         if region is not None:
-            return region.center_lat, region.center_lng
-        return DEFAULT_CENTER_LAT, DEFAULT_CENTER_LNG
+            return GeoOrigin(lat=region.center_lat, lng=region.center_lng)
+        return GeoOrigin(lat=DEFAULT_CENTER_LAT, lng=DEFAULT_CENTER_LNG)
 
-    def _cache_key(self, filters: DiscoveryFilters, origin: tuple[float, float]) -> str:
+    def _cache_key(self, filters: DiscoveryFilters, origin: GeoOrigin) -> str:
         payload = {
             "q": (filters.q or "").strip().lower(),
             "locality": (filters.locality or "").strip().lower(),
-            "lat": round(origin[0], 4),
-            "lng": round(origin[1], 4),
+            "lat": round(origin.lat, 4),
+            "lng": round(origin.lng, 4),
             "category": (filters.category or "all").strip().lower(),
             "dietary": filters.dietary.value if filters.dietary else "all",
             "open_only": filters.open_only,
@@ -294,9 +316,18 @@ class DiscoveryEngine:
         mess_ids: Sequence[int],
         *,
         customer_id: int | None,
-    ) -> dict[str, Any]:
+    ) -> _BatchContext:
         if not mess_ids:
-            return {}
+            return _BatchContext(
+                thalis_by_mess={},
+                thali_items_by_thali={},
+                coupons_by_mess={},
+                customer_redemptions={},
+                order_counts={},
+                visit_counts={},
+                ratings_by_mess={},
+                weekly_by_mess={},
+            )
 
         thalis = self._db.scalars(
             select(Thali).where(Thali.mess_id.in_(mess_ids), Thali.is_available.is_(True))
@@ -338,7 +369,7 @@ class DiscoveryEngine:
 
         order_rows = self._db.execute(
             select(Order.mess_id, func.count(Order.id))
-            .where(Order.mess_id.in_(mess_ids), Order.status != OrderStatus.CANCELLED)
+            .where(Order.mess_id.in_(mess_ids), Order.status == OrderStatus.COMPLETED)
             .group_by(Order.mess_id)
         ).all()
         order_counts = {int(mid): int(cnt) for mid, cnt in order_rows}
@@ -381,29 +412,29 @@ class DiscoveryEngine:
         for entry in weekly_rows:
             weekly_by_mess[entry.mess_id].append(entry)
 
-        return {
-            "thalis_by_mess": thalis_by_mess,
-            "thali_items_by_thali": thali_items_by_thali,
-            "coupons_by_mess": coupons_by_mess,
-            "customer_redemptions": customer_redemptions,
-            "order_counts": order_counts,
-            "visit_counts": visit_counts,
-            "ratings_by_mess": ratings_by_mess,
-            "weekly_by_mess": weekly_by_mess,
-        }
+        return _BatchContext(
+            thalis_by_mess=thalis_by_mess,
+            thali_items_by_thali=thali_items_by_thali,
+            coupons_by_mess=coupons_by_mess,
+            customer_redemptions=customer_redemptions,
+            order_counts=order_counts,
+            visit_counts=visit_counts,
+            ratings_by_mess=ratings_by_mess,
+            weekly_by_mess=weekly_by_mess,
+        )
 
     def _build_mess_record(
         self,
         *,
         mess: Mess,
         distance_km: float,
-        ctx: dict[str, Any],
+        ctx: _BatchContext,
         dietary_filter: DietaryPreference | None,
         min_items: int | None,
         current_time: datetime,
         today: date,
-    ) -> dict[str, Any] | None:
-        candidate_thalis: list[Thali] = list(ctx["thalis_by_mess"].get(mess.id, []))
+    ) -> tuple[dict[str, Any], Decimal] | None:
+        candidate_thalis: list[Thali] = list(ctx.thalis_by_mess.get(mess.id, []))
         if dietary_filter is not None:
             candidate_thalis = [
                 t for t in candidate_thalis if t.dietary_preference == dietary_filter
@@ -411,37 +442,39 @@ class DiscoveryEngine:
         if not candidate_thalis:
             return None
 
-        coupon_specs: list[CouponSpec] = ctx["coupons_by_mess"].get(mess.id, [])
-        customer_redemptions: dict[int, int] = ctx["customer_redemptions"]
+        coupon_specs: list[CouponSpec] = ctx.coupons_by_mess.get(mess.id, [])
+        customer_redemptions: dict[int, int] = ctx.customer_redemptions
 
-        evaluated_options: list[tuple[Thali, list[str], PriceBreakdown]] = []
+        evaluated_options: list[tuple[Thali, list[str], list[str], PriceBreakdown]] = []
         for thali in candidate_thalis:
-            item_names: list[str] = list(ctx["thali_items_by_thali"].get(thali.id, []))
+            item_names: list[str] = list(ctx.thali_items_by_thali.get(thali.id, []))
             if min_items is not None and len(item_names) < min_items:
                 continue
+            thali_categories = _derive_categories(mess, thali.dietary_preference)
             breakdown = self._pricing.evaluate(
                 original_price=Decimal(str(thali.original_price)),
                 dietary_preference=thali.dietary_preference,
+                item_categories=thali_categories,
                 coupons=coupon_specs,
                 customer_redemption_by_coupon_id=customer_redemptions,
                 now=current_time,
             )
-            evaluated_options.append((thali, item_names, breakdown))
+            evaluated_options.append((thali, item_names, thali_categories, breakdown))
 
         if not evaluated_options:
             return None
 
         evaluated_options.sort(
             key=lambda opt: (
-                opt[2].final_price,
+                opt[3].final_price,
                 0 if opt[0].is_signature else 1,
                 -len(opt[1]),
                 opt[0].id,
             )
         )
-        chosen_thali, item_names, pricing = evaluated_options[0]
+        chosen_thali, item_names, categories, pricing = evaluated_options[0]
 
-        ratings: _AggregatedRatings = ctx["ratings_by_mess"].get(
+        ratings: _AggregatedRatings = ctx.ratings_by_mess.get(
             mess.id,
             _AggregatedRatings(
                 overall=0.0,
@@ -452,15 +485,19 @@ class DiscoveryEngine:
                 affordability=0.0,
             ),
         )
-        order_count: int = ctx["order_counts"].get(mess.id, 0)
-        visit_count: int = ctx["visit_counts"].get(mess.id, 0)
-        weekly_entries: list[WeeklyMenuEntry] = ctx["weekly_by_mess"].get(mess.id, [])
+        order_count: int = ctx.order_counts.get(mess.id, 0)
+        visit_count: int = ctx.visit_counts.get(mess.id, 0)
+        weekly_entries: list[WeeklyMenuEntry] = ctx.weekly_by_mess.get(mess.id, [])
 
-        # Never surface expired, paused, or exhausted coupons as available offers.
+        # Never surface expired, paused, exhausted, or per-customer-exhausted coupons.
         visible_coupons = [
             _serialize_coupon(c)
             for c in coupon_specs
-            if self._pricing.is_available_for_display(c, now=current_time)
+            if self._pricing.is_available_for_display(
+                c,
+                customer_redemption_by_coupon_id=customer_redemptions,
+                now=current_time,
+            )
         ]
 
         best_value_score = _compute_best_value_score(
@@ -471,12 +508,11 @@ class DiscoveryEngine:
             order_count=order_count,
             visit_count=visit_count,
         )
-        categories = _derive_categories(mess, chosen_thali.dietary_preference)
         tags = _derive_tags(mess, chosen_thali.dietary_preference, chosen_thali.name)
         thumbnail = mess.thumbnail_url or "/images/thali-hero.jpg"
         hero_images = list(mess.hero_images) if mess.hero_images else [thumbnail]
 
-        return {
+        record = {
             "id": mess.slug,
             "mess_id": mess.id,
             "slug": mess.slug,
@@ -513,6 +549,7 @@ class DiscoveryEngine:
             "pricing": _serialize_pricing(pricing),
             "weekly_menu": _format_weekly_menu(weekly_entries, today),
         }
+        return record, pricing.final_price
 
     def search(
         self,
@@ -520,7 +557,11 @@ class DiscoveryEngine:
         *,
         now: datetime | None = None,
     ) -> list[dict[str, Any]]:
-        origin = self._resolve_origin(filters)
+        origin = self._resolve_origin(
+            lat=filters.lat,
+            lng=filters.lng,
+            locality=filters.locality,
+        )
         cache_key = self._cache_key(filters, origin)
 
         if self._cache is not None and now is None:
@@ -533,8 +574,8 @@ class DiscoveryEngine:
         effective_radius_km = filters.radius_km if filters.radius_km is not None else DEFAULT_RADIUS_KM
 
         nearby = self._geo.find_messes_within_radius(
-            center_lat=origin[0],
-            center_lng=origin[1],
+            center_lat=origin.lat,
+            center_lng=origin.lng,
             radius_km=effective_radius_km,
         )
         if filters.open_only:
@@ -552,7 +593,7 @@ class DiscoveryEngine:
 
         results: list[dict[str, Any]] = []
         for item in nearby:
-            record = self._build_mess_record(
+            built = self._build_mess_record(
                 mess=item.mess,
                 distance_km=item.distance_km,
                 ctx=ctx,
@@ -561,15 +602,15 @@ class DiscoveryEngine:
                 current_time=current_time,
                 today=today,
             )
-            if record is None:
+            if built is None:
                 continue
+            record, final_price_dec = built
 
             if category_filter and category_filter not in record["categories"]:
                 continue
 
-            if filters.max_price is not None:
-                if Decimal(str(record["pricing"]["final_price"])) > filters.max_price:
-                    continue
+            if filters.max_price is not None and final_price_dec > filters.max_price:
+                continue
 
             if search_term:
                 weekly_items = [
@@ -640,11 +681,11 @@ class DiscoveryEngine:
         if mess is None:
             return None
 
-        origin_lat, origin_lng = self._resolve_origin(DiscoveryFilters(lat=lat, lng=lng))
-        distance_km = haversine_distance_km(origin_lat, origin_lng, mess.lat, mess.lng)
+        origin = self._resolve_origin(lat=lat, lng=lng)
+        distance_km = haversine_distance_km(origin.lat, origin.lng, mess.lat, mess.lng)
         current_time = now or utcnow()
         ctx = self._load_batch_context([mess.id], customer_id=customer_id)
-        return self._build_mess_record(
+        built = self._build_mess_record(
             mess=mess,
             distance_km=distance_km,
             ctx=ctx,
@@ -653,6 +694,7 @@ class DiscoveryEngine:
             current_time=current_time,
             today=current_time.date(),
         )
+        return built[0] if built is not None else None
 
     def compare(
         self,
@@ -673,14 +715,14 @@ class DiscoveryEngine:
         if not messes:
             return []
 
-        origin_lat, origin_lng = self._resolve_origin(DiscoveryFilters(lat=lat, lng=lng))
+        origin = self._resolve_origin(lat=lat, lng=lng)
         current_time = now or utcnow()
         today = current_time.date()
         ctx = self._load_batch_context([m.id for m in messes], customer_id=customer_id)
         records: list[dict[str, Any]] = []
         for mess in messes:
-            distance_km = haversine_distance_km(origin_lat, origin_lng, mess.lat, mess.lng)
-            record = self._build_mess_record(
+            distance_km = haversine_distance_km(origin.lat, origin.lng, mess.lat, mess.lng)
+            built = self._build_mess_record(
                 mess=mess,
                 distance_km=distance_km,
                 ctx=ctx,
@@ -689,7 +731,7 @@ class DiscoveryEngine:
                 current_time=current_time,
                 today=today,
             )
-            if record is not None:
-                records.append(record)
+            if built is not None:
+                records.append(built[0])
         records.sort(key=lambda r: (r["pricing"]["final_price"], r["distance_meters"]))
         return records

@@ -128,7 +128,7 @@ export function CompareDrawer({
                       <div className="mt-1 flex items-baseline justify-between text-xs text-terracotta">
                         <span>Coupon Discount</span>
                         <span className="font-bold">
-                          {hasDiscount ? `−${formatCurrency(mess.pricing.discountAmount)}` : "₹0"}
+                          {hasDiscount ? `−${formatCurrency(mess.pricing.discountAmount)}` : formatCurrency(0)}
                         </span>
                       </div>
                       <div className="mt-2 flex items-baseline justify-between border-t border-border pt-2">

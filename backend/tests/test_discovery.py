@@ -465,16 +465,25 @@ def test_discovery_enforces_per_customer_coupon_limit_for_authenticated_user(
     )
 
     # Returning customer already hit per_customer_limit=1 on NEAR20 -> pays Rs 100
+    # AND NEAR20 must NOT appear in available coupons[]
     used_detail = client.get(
         "/api/messes/mess-b",
         headers={"Authorization": f"Bearer {used_token}"},
     ).json()
     assert used_detail["effective_price"] == 100.0
     assert used_detail["pricing"]["applied_coupon"] is None
+    assert used_detail["coupons"] == []
     assert {r["code"]: r["reason"] for r in used_detail["pricing"]["rejected_coupons"]} == {
         "NEAR20": "Per-customer limit reached",
         "OLDEXP": "Expired",
     }
+
+    # Invalid bearer token must return 401 instead of silently downgrading to anonymous
+    bad_auth = client.get(
+        "/api/messes/mess-b",
+        headers={"Authorization": "Bearer not-a-valid-jwt"},
+    )
+    assert bad_auth.status_code == 401
 
     # Fresh customer still gets NEAR20 -> pays Rs 80
     fresh_detail = client.get(
@@ -483,6 +492,7 @@ def test_discovery_enforces_per_customer_coupon_limit_for_authenticated_user(
     ).json()
     assert fresh_detail["effective_price"] == 80.0
     assert fresh_detail["pricing"]["applied_coupon"]["code"] == "NEAR20"
+    assert [c["code"] for c in fresh_detail["coupons"]] == ["NEAR20"]
 
 
 def test_mess_detail_compare_localities_and_cache_seam(
@@ -514,10 +524,129 @@ def test_mess_detail_compare_localities_and_cache_seam(
     assert locs.status_code == 200
     assert "Deccan" in [l["name"] for l in locs.json()]
 
-    # CachePort seam populates on first call and serves cached JSON on second call
-    cache = InMemoryCacheAdapter()
+    # CachePort seam stores on miss and returns cached result on hit (observable calls)
+    class RecordingCache:
+        def __init__(self) -> None:
+            self.inner = InMemoryCacheAdapter()
+            self.get_hits = 0
+            self.set_calls = 0
+
+        def get(self, key: str) -> str | None:
+            val = self.inner.get(key)
+            if val is not None:
+                self.get_hits += 1
+            return val
+
+        def set(self, key: str, value: str, ttl_seconds: int = 60) -> None:
+            self.set_calls += 1
+            self.inner.set(key, value, ttl_seconds)
+
+        def delete(self, key: str) -> None:
+            self.inner.delete(key)
+
+    cache = RecordingCache()
     engine = DiscoveryEngine(db_session, cache=cache)
     first = engine.search(DiscoveryFilters(dietary=DietaryPreference.VEG, sort_by=SortOption.LOWEST_FINAL_PRICE))
-    assert len(cache._store) == 1
     second = engine.search(DiscoveryFilters(dietary=DietaryPreference.VEG, sort_by=SortOption.LOWEST_FINAL_PRICE))
+    assert cache.set_calls == 1
+    assert cache.get_hits == 1
     assert first == second
+
+
+def test_discovery_integration_covers_all_coupon_rules_and_tiffin_category(
+    client: TestClient, db_session: Session
+) -> None:
+    world = _seed_discovery_world(db_session)
+    mess_a: Mess = world["mess_a"]  # type: ignore[assignment]
+    mess_a.meal_plan = "Tiffin / Monthly"
+    now = datetime.now(timezone.utc)
+
+    db_session.add_all(
+        [
+            Coupon(
+                mess_id=mess_a.id,
+                code="PAUSED10",
+                title="Paused",
+                discount_type=DiscountType.FLAT,
+                discount_value=Decimal("10.00"),
+                min_order_value=Decimal("50.00"),
+                applicable_categories=["veg"],
+                expires_at=now + timedelta(days=10),
+                usage_count=0,
+                usage_limit=20,
+                per_customer_limit=1,
+                is_active=False,
+            ),
+            Coupon(
+                mess_id=mess_a.id,
+                code="LIMITFULL",
+                title="Exhausted",
+                discount_type=DiscountType.FLAT,
+                discount_value=Decimal("15.00"),
+                min_order_value=Decimal("50.00"),
+                applicable_categories=["veg"],
+                expires_at=now + timedelta(days=10),
+                usage_count=10,
+                usage_limit=10,
+                per_customer_limit=1,
+                is_active=True,
+            ),
+            Coupon(
+                mess_id=mess_a.id,
+                code="MIN120",
+                title="High min order",
+                discount_type=DiscountType.FLAT,
+                discount_value=Decimal("25.00"),
+                min_order_value=Decimal("120.00"),
+                applicable_categories=["veg"],
+                expires_at=now + timedelta(days=10),
+                usage_count=0,
+                usage_limit=20,
+                per_customer_limit=1,
+                is_active=True,
+            ),
+            Coupon(
+                mess_id=mess_a.id,
+                code="JAINONLY",
+                title="Jain only",
+                discount_type=DiscountType.FLAT,
+                discount_value=Decimal("20.00"),
+                min_order_value=Decimal("50.00"),
+                applicable_categories=["jain"],
+                expires_at=now + timedelta(days=10),
+                usage_count=0,
+                usage_limit=20,
+                per_customer_limit=1,
+                is_active=True,
+            ),
+            Coupon(
+                mess_id=mess_a.id,
+                code="TIFFINPCT",
+                title="20% off tiffin (cap Rs 12)",
+                discount_type=DiscountType.PERCENT,
+                discount_value=Decimal("20.00"),
+                max_discount_cap=Decimal("12.00"),
+                min_order_value=Decimal("60.00"),
+                applicable_categories=["tiffin"],
+                expires_at=now + timedelta(days=10),
+                usage_count=0,
+                usage_limit=20,
+                per_customer_limit=2,
+                is_active=True,
+            ),
+        ]
+    )
+    db_session.commit()
+
+    detail = client.get("/api/messes/mess-a").json()
+    assert detail["pricing"]["applied_coupon"]["code"] == "TIFFINPCT"
+    assert detail["pricing"]["discount_amount"] == 12.0
+    assert detail["effective_price"] == 73.0
+    assert [c["code"] for c in detail["coupons"]] == ["MIN120", "JAINONLY", "TIFFINPCT"]
+    reasons = {r["code"]: r["reason"] for r in detail["pricing"]["rejected_coupons"]}
+    assert reasons == {
+        "PAUSED10": "Offer paused",
+        "LIMITFULL": "Usage limit reached",
+        "MIN120": "Min order ₹120",
+        "JAINONLY": "Only for jain",
+    }

@@ -105,8 +105,8 @@ function SearchContent() {
       .then((items) => {
         if (!cancelled && items.length > 0) setLocalities(items);
       })
-      .catch(() => {
-        // Keep default Pune localities if unreachable.
+      .catch((err: unknown) => {
+        console.warn("Unable to load localities from API", err);
       });
     return () => {
       cancelled = true;
@@ -170,7 +170,8 @@ function SearchContent() {
     const match = localities.find(
       (loc) => loc.name.toLowerCase() === locality.toLowerCase(),
     );
-    return match ? { lat: match.lat, lng: match.lng } : { lat: 18.5167, lng: 73.8415 };
+    const fallback = getDefaultLocalityOptions()[0];
+    return match ? { lat: match.lat, lng: match.lng } : { lat: fallback.lat, lng: fallback.lng };
   }, [userCoords, localities, locality]);
 
   const activeFilterCount = [

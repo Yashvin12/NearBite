@@ -66,8 +66,8 @@ export default function HomePage() {
           setLocalities(items);
         }
       })
-      .catch(() => {
-        // Keep default locality coordinates if locality list cannot be fetched.
+      .catch((err: unknown) => {
+        console.warn("Unable to load localities from API", err);
       });
     return () => {
       cancelled = true;
