@@ -44,6 +44,28 @@ def get_current_user(
         ) from exc
 
 
+def get_optional_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    auth_service: AuthService = Depends(get_auth_service),
+) -> User | None:
+    if credentials is None:
+        return None
+    if credentials.scheme.lower() != "bearer":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication scheme",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    try:
+        return auth_service.resolve_user_from_token(credentials.credentials)
+    except AuthError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.detail,
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+
+
 def require_role(*allowed_roles: UserRole) -> Callable[[User], User]:
     def _dependency(current_user: User = Depends(get_current_user)) -> User:
         if current_user.role not in allowed_roles:

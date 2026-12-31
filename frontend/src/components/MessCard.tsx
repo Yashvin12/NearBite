@@ -1,12 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { Heart, MapPin, Star, Tag } from "@phosphor-icons/react";
+import { Heart, MapPin, Scales, Star, Tag } from "@phosphor-icons/react";
 import { useNearBite } from "@/components/NearBiteProvider";
 import { formatCurrency, formatDistance } from "@/lib/pricing";
 import type { RankedMess } from "@/types/nearbite";
 
-export function MessCard({ mess }: { mess: RankedMess }) {
+interface MessCardProps {
+  mess: RankedMess;
+  isCompared?: boolean;
+  onToggleCompare?: (id: string) => void;
+}
+
+export function MessCard({ mess, isCompared = false, onToggleCompare }: MessCardProps) {
   const { isSaved, toggleSaved } = useNearBite();
   const saved = isSaved(mess.id);
   const hasDiscount = mess.pricing.discountAmount > 0 && mess.pricing.appliedCoupon !== null;
@@ -41,19 +47,37 @@ export function MessCard({ mess }: { mess: RankedMess }) {
               />
               {mess.isOpen ? "Open" : "Closed"}
             </span>
-            <button
-              type="button"
-              onClick={() => toggleSaved(mess.id)}
-              aria-label={saved ? `Remove ${mess.name} from saved` : `Save ${mess.name}`}
-              aria-pressed={saved}
-              className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors ${
-                saved
-                  ? "bg-terracotta-soft text-terracotta"
-                  : "text-ink-muted hover:bg-surface-warm hover:text-terracotta"
-              }`}
-            >
-              <Heart size={18} weight={saved ? "fill" : "regular"} aria-hidden="true" />
-            </button>
+            <div className="flex items-center gap-1">
+              {onToggleCompare && (
+                <button
+                  type="button"
+                  onClick={() => onToggleCompare(mess.id)}
+                  aria-label={isCompared ? `Remove ${mess.name} from compare` : `Compare ${mess.name}`}
+                  aria-pressed={isCompared}
+                  className={`inline-flex h-8 items-center gap-1 rounded-full px-2 text-[11px] font-semibold transition-colors ${
+                    isCompared
+                      ? "bg-terracotta text-white"
+                      : "border border-border bg-canvas text-ink-muted hover:border-terracotta-border hover:text-terracotta"
+                  }`}
+                >
+                  <Scales size={13} weight={isCompared ? "fill" : "regular"} aria-hidden="true" />
+                  <span className="hidden sm:inline">{isCompared ? "Added" : "Compare"}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => toggleSaved(mess.id)}
+                aria-label={saved ? `Remove ${mess.name} from saved` : `Save ${mess.name}`}
+                aria-pressed={saved}
+                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors ${
+                  saved
+                    ? "bg-terracotta-soft text-terracotta"
+                    : "text-ink-muted hover:bg-surface-warm hover:text-terracotta"
+                }`}
+              >
+                <Heart size={18} weight={saved ? "fill" : "regular"} aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
           <Link href={`/messes/${mess.id}`} className="mt-0.5 block">

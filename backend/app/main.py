@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.routes import auth as auth_routes
+from app.api.routes import discovery as discovery_routes
 from app.api.routes import portals as portal_routes
 from app.core.config import Settings, get_settings
 from app.db.session import get_db, init_db
@@ -49,6 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail}, headers=headers)
 
     app.include_router(auth_routes.router)
+    app.include_router(discovery_routes.router)
     app.include_router(portal_routes.router)
 
     @app.get("/health", tags=["system"])
