@@ -345,6 +345,16 @@ def test_subscription_lifecycle_and_ownership(
     # Double cancel rejected
     assert client.post(f"/api/subscriptions/{w_data['id']}/cancel", headers=h1).status_code == 409
 
+    # Subscription never multiplies a single-order coupon across 7 or 30 days
+    mess1: Mess = world["mess1"]  # type: ignore[assignment]
+    sub_with_coupon_mess = client.post(
+        "/api/subscriptions",
+        headers=h1,
+        json={"mess_id": mess1.slug, "plan_type": "weekly", "start_date": start.isoformat()},
+    )
+    assert sub_with_coupon_mess.status_code == 201
+    assert sub_with_coupon_mess.json()["price_per_cycle"] == 100.0 * 7
+
 
 def test_qr_visit_token_gate_and_discovery_visit_count_increment(
     client: TestClient,
@@ -413,6 +423,11 @@ def test_qr_visit_token_gate_and_discovery_visit_count_increment(
     after_disc = client.get("/api/discovery?radius_km=10").json()
     m1_disc = next(item for item in after_disc if item["slug"] == mess1.slug)
     assert m1_disc["visit_count"] == 1
+
+    # Customer visit history includes real aggregated mess_visit_count (never hardcoded 0)
+    visits_list = client.get("/api/visits", headers=h_cust1).json()
+    assert len(visits_list) == 1
+    assert visits_list[0]["mess_visit_count"] == 1
 
     # Expired token rejected directly at domain seam
     service = EngagementService(db_session, test_settings)

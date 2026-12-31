@@ -44,8 +44,9 @@ export function OrderSubscribeSheet({
 
   const preview = isPreviewMode();
   const isCustomer = Boolean(user && token && user.role === "customer");
-  const weeklyEst = mess.pricing.finalPrice * 7;
-  const monthlyEst = mess.pricing.finalPrice * 30;
+  // Preview mirrors authoritative backend rule: Original Price × cycle days (server confirms).
+  const weeklyEst = mess.originalPrice * 7;
+  const monthlyEst = mess.originalPrice * 30;
 
   async function handleOrderSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -364,6 +365,9 @@ export function OrderSubscribeSheet({
                     required
                     className="mt-1.5 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-ink tabular-nums focus:border-terracotta focus:outline-none"
                   />
+                  <p className="mt-1.5 text-[11px] text-ink-muted">
+                    Billed at Original Price × cycle days; final amount confirmed by the server.
+                  </p>
                 </div>
 
                 <button

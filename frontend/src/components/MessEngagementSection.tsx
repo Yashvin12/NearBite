@@ -84,12 +84,22 @@ export function MessEngagementSection({ mess, onMessMutated }: MessEngagementSec
     if (preview) return;
     fetchMessReviews(mess.id)
       .then((res) => setReviewsData(res))
-      .catch(() => undefined);
+      .catch((err: unknown) => {
+        setReviewStatus({
+          kind: "err",
+          text: err instanceof Error ? err.message : "Could not load verified reviews.",
+        });
+      });
 
     if (token && user?.role === "customer") {
       fetchReviewEligibility(token, mess.id)
         .then((res) => setEligibility(res))
-        .catch(() => undefined);
+        .catch((err: unknown) => {
+          setReviewStatus({
+            kind: "err",
+            text: err instanceof Error ? err.message : "Could not check review eligibility.",
+          });
+        });
     } else {
       setEligibility(null);
     }
@@ -232,7 +242,7 @@ export function MessEngagementSection({ mess, onMessMutated }: MessEngagementSec
 
         {preview ? (
           <p className="mt-3 text-xs text-ink-muted">
-            Connect the live backend (`NEXT_PUBLIC_API_URL`) to verify QR check-ins.
+            Connect the live backend to verify QR check-ins.
           </p>
         ) : isOwnerOrAdmin ? (
           <div className="mt-3 space-y-2.5">

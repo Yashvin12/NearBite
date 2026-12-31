@@ -57,8 +57,8 @@ export function NearBiteProvider({ children }: { children: React.ReactNode }) {
             setSavedIds(items.map((item) => item.mess_slug));
           }
         })
-        .catch(() => {
-          // Leave existing state if transient error occurs
+        .catch((err: unknown) => {
+          console.warn("Could not load favourites from server", err);
         });
       return () => {
         cancelled = true;
@@ -104,11 +104,13 @@ export function NearBiteProvider({ children }: { children: React.ReactNode }) {
               return result.is_favourite ? [...without, result.mess_slug] : without;
             });
           })
-          .catch(() => {
-            // Re-sync from server on failure
+          .catch((err: unknown) => {
+            console.warn("Could not update favourite; resyncing", err);
             void fetchFavourites(token)
               .then((items) => setSavedIds(items.map((item) => item.mess_slug)))
-              .catch(() => undefined);
+              .catch((syncErr: unknown) => {
+                console.warn("Could not resync favourites", syncErr);
+              });
           });
         return;
       }

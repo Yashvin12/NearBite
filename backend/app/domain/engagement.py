@@ -40,7 +40,7 @@ from app.db.models import (
     VerifiedReview,
     VerifiedVisit,
 )
-from app.domain.discovery import _derive_categories, bump_discovery_cache
+from app.domain.discovery import bump_discovery_cache, derive_mess_categories
 from app.domain.ports import CachePort
 from app.domain.pricing import (
     CouponSpec,
@@ -222,7 +222,7 @@ class EngagementService:
     ) -> tuple[PriceBreakdown, dict[int, Coupon]]:
         coupons_by_id, coupon_specs = self._load_mess_coupons(mess.id)
         redemptions = self._load_customer_redemptions(customer_id, list(coupons_by_id.keys()))
-        categories = _derive_categories(mess, thali.dietary_preference)
+        categories = derive_mess_categories(mess, thali.dietary_preference)
 
         if coupon_code is not None and coupon_code.strip():
             normalized = coupon_code.strip().upper()
@@ -387,6 +387,24 @@ class EngagementService:
                 redeemed_at=current_time,
             )
             self._db.add(redemption)
+            self._db.flush()
+            applied_spec = breakdown.applied_coupon
+            if applied_spec is not None and applied_spec.per_customer_limit > 0:
+                used_count = (
+                    self._db.scalar(
+                        select(func.count(CouponRedemption.id)).where(
+                            CouponRedemption.coupon_id == applied_coupon_id,
+                            CouponRedemption.user_id == customer.id,
+                        )
+                    )
+                    or 0
+                )
+                if used_count > applied_spec.per_customer_limit:
+                    self._db.rollback()
+                    raise EngagementError(
+                        400,
+                        f"Coupon {applied_spec.code} cannot be applied: Per-customer limit reached",
+                    )
 
         coupon_note = ""
         if breakdown.applied_coupon is not None and breakdown.discount_amount > Decimal("0.00"):
@@ -504,14 +522,10 @@ class EngagementService:
         effective_start = start_date or current_time.date()
         effective_end = effective_start + timedelta(days=cycle_days - 1)
 
-        breakdown, _ = self._evaluate_pricing(
-            mess=mess,
-            thali=thali,
-            customer_id=customer.id,
-            coupon_code=None,
-            now=current_time,
-        )
-        price_per_cycle = (breakdown.final_price * Decimal(cycle_days)).quantize(Decimal("0.01"))
+        # Subscriptions are billed on the authoritative Thali Original Price per cycle.
+        # Single-order coupons are never silently multiplied across 7/30 days.
+        daily_price = Decimal(str(thali.original_price)).quantize(Decimal("0.01"))
+        price_per_cycle = (daily_price * Decimal(cycle_days)).quantize(Decimal("0.01"))
 
         sub = Subscription(
             customer_id=customer.id,
@@ -671,25 +685,89 @@ class EngagementService:
             .where(VerifiedVisit.customer_id == customer.id)
             .order_by(VerifiedVisit.verified_at.desc(), VerifiedVisit.id.desc())
         ).all()
-        items: list[dict[str, Any]] = []
-        for v in visits:
-            mess = self._db.get(Mess, v.mess_id)
-            items.append(
-                {
-                    "id": v.id,
-                    "customer_id": v.customer_id,
-                    "mess_id": v.mess_id,
-                    "mess_slug": mess.slug if mess else "",
-                    "mess_name": mess.name if mess else "",
-                    "verified_at": v.verified_at,
-                    "mess_visit_count": 0,
-                }
-            )
-        return items
+        if not visits:
+            return []
+
+        mess_ids = list({v.mess_id for v in visits})
+        messes_by_id = {
+            m.id: m for m in self._db.scalars(select(Mess).where(Mess.id.in_(mess_ids))).all()
+        }
+        visit_count_rows = self._db.execute(
+            select(VerifiedVisit.mess_id, func.count(VerifiedVisit.id))
+            .where(VerifiedVisit.mess_id.in_(mess_ids))
+            .group_by(VerifiedVisit.mess_id)
+        ).all()
+        visit_counts = {int(mid): int(cnt) for mid, cnt in visit_count_rows}
+
+        return [
+            {
+                "id": v.id,
+                "customer_id": v.customer_id,
+                "mess_id": v.mess_id,
+                "mess_slug": messes_by_id[v.mess_id].slug if v.mess_id in messes_by_id else "",
+                "mess_name": messes_by_id[v.mess_id].name if v.mess_id in messes_by_id else "",
+                "verified_at": v.verified_at,
+                "mess_visit_count": visit_counts.get(v.mess_id, 0),
+            }
+            for v in visits
+        ]
 
     # ------------------------------------------------------------------
     # Verified Reviews
     # ------------------------------------------------------------------
+
+    def _resolve_review_prerequisites(
+        self, customer_id: int, mess_id: int
+    ) -> tuple[VerifiedReview | None, Order | None, VerifiedVisit | None]:
+        existing = self._db.scalar(
+            select(VerifiedReview).where(
+                VerifiedReview.customer_id == customer_id,
+                VerifiedReview.mess_id == mess_id,
+            )
+        )
+        completed_order = self._db.scalar(
+            select(Order)
+            .where(
+                Order.customer_id == customer_id,
+                Order.mess_id == mess_id,
+                Order.status == OrderStatus.COMPLETED,
+            )
+            .order_by(Order.created_at.desc(), Order.id.desc())
+        )
+        verified_visit = self._db.scalar(
+            select(VerifiedVisit)
+            .where(
+                VerifiedVisit.customer_id == customer_id,
+                VerifiedVisit.mess_id == mess_id,
+            )
+            .order_by(VerifiedVisit.verified_at.desc(), VerifiedVisit.id.desc())
+        )
+        return existing, completed_order, verified_visit
+
+    def _serialize_review(
+        self,
+        review: VerifiedReview,
+        *,
+        customer_name: str,
+        mess_slug: str,
+    ) -> dict[str, Any]:
+        return {
+            "id": review.id,
+            "customer_id": review.customer_id,
+            "customer_name": customer_name,
+            "mess_id": review.mess_id,
+            "mess_slug": mess_slug,
+            "order_id": review.order_id,
+            "visit_id": review.visit_id,
+            "verified_via": "order" if review.order_id is not None else "visit",
+            "taste": review.taste,
+            "hygiene": review.hygiene,
+            "quantity": review.quantity,
+            "affordability": review.affordability,
+            "overall": round(float(review.overall), 2),
+            "comment": review.comment,
+            "created_at": review.created_at,
+        }
 
     def get_review_eligibility(
         self,
@@ -698,30 +776,9 @@ class EngagementService:
         mess_identifier: str | int,
     ) -> ReviewEligibility:
         mess = self._resolve_mess(mess_identifier)
-        existing = self._db.scalar(
-            select(VerifiedReview).where(
-                VerifiedReview.customer_id == customer.id,
-                VerifiedReview.mess_id == mess.id,
-            )
+        existing, completed_order, verified_visit = self._resolve_review_prerequisites(
+            customer.id, mess.id
         )
-        completed_order = self._db.scalar(
-            select(Order)
-            .where(
-                Order.customer_id == customer.id,
-                Order.mess_id == mess.id,
-                Order.status == OrderStatus.COMPLETED,
-            )
-            .order_by(Order.created_at.desc(), Order.id.desc())
-        )
-        verified_visit = self._db.scalar(
-            select(VerifiedVisit)
-            .where(
-                VerifiedVisit.customer_id == customer.id,
-                VerifiedVisit.mess_id == mess.id,
-            )
-            .order_by(VerifiedVisit.verified_at.desc(), VerifiedVisit.id.desc())
-        )
-
         has_order = completed_order is not None
         has_visit = verified_visit is not None
         verified_via = "order" if has_order else ("visit" if has_visit else None)
@@ -775,33 +832,11 @@ class EngagementService:
                 raise EngagementError(400, f"{axis_name} rating must be between 1 and 5")
 
         mess = self._resolve_mess(mess_identifier)
-
-        existing = self._db.scalar(
-            select(VerifiedReview).where(
-                VerifiedReview.customer_id == customer.id,
-                VerifiedReview.mess_id == mess.id,
-            )
+        existing, completed_order, verified_visit = self._resolve_review_prerequisites(
+            customer.id, mess.id
         )
         if existing is not None:
             raise EngagementError(409, "You have already submitted a verified review for this mess")
-
-        completed_order = self._db.scalar(
-            select(Order)
-            .where(
-                Order.customer_id == customer.id,
-                Order.mess_id == mess.id,
-                Order.status == OrderStatus.COMPLETED,
-            )
-            .order_by(Order.created_at.desc(), Order.id.desc())
-        )
-        verified_visit = self._db.scalar(
-            select(VerifiedVisit)
-            .where(
-                VerifiedVisit.customer_id == customer.id,
-                VerifiedVisit.mess_id == mess.id,
-            )
-            .order_by(VerifiedVisit.verified_at.desc(), VerifiedVisit.id.desc())
-        )
         if completed_order is None and verified_visit is None:
             raise EngagementError(
                 403,
@@ -833,24 +868,9 @@ class EngagementService:
 
         self._db.refresh(review)
         bump_discovery_cache(self._cache)
-
-        return {
-            "id": review.id,
-            "customer_id": review.customer_id,
-            "customer_name": customer.full_name,
-            "mess_id": mess.id,
-            "mess_slug": mess.slug,
-            "order_id": review.order_id,
-            "visit_id": review.visit_id,
-            "verified_via": "order" if review.order_id is not None else "visit",
-            "taste": review.taste,
-            "hygiene": review.hygiene,
-            "quantity": review.quantity,
-            "affordability": review.affordability,
-            "overall": review.overall,
-            "comment": review.comment,
-            "created_at": review.created_at,
-        }
+        return self._serialize_review(
+            review, customer_name=customer.full_name, mess_slug=mess.slug
+        )
 
     def list_mess_reviews(self, *, mess_identifier: str | int) -> MessReviewsResult:
         mess = self._resolve_mess(mess_identifier)
@@ -874,23 +894,7 @@ class EngagementService:
 
         cnt, overall, taste, hygiene, quantity, affordability = agg
         reviews = [
-            {
-                "id": rev.id,
-                "customer_id": rev.customer_id,
-                "customer_name": full_name,
-                "mess_id": mess.id,
-                "mess_slug": mess.slug,
-                "order_id": rev.order_id,
-                "visit_id": rev.visit_id,
-                "verified_via": "order" if rev.order_id is not None else "visit",
-                "taste": rev.taste,
-                "hygiene": rev.hygiene,
-                "quantity": rev.quantity,
-                "affordability": rev.affordability,
-                "overall": round(float(rev.overall), 2),
-                "comment": rev.comment,
-                "created_at": rev.created_at,
-            }
+            self._serialize_review(rev, customer_name=full_name, mess_slug=mess.slug)
             for rev, full_name in rows
         ]
 
@@ -1013,6 +1017,28 @@ class EngagementService:
         self._db.commit()
         return int(result.rowcount or 0)
 
+    def _notify_mess_favourites(
+        self,
+        mess: Mess,
+        *,
+        notification_type: str,
+        title: str,
+        body: str,
+    ) -> int:
+        user_ids = self._db.scalars(
+            select(Favourite.customer_id).where(Favourite.mess_id == mess.id)
+        ).all()
+        for uid in user_ids:
+            self._add_notification(
+                user_id=uid,
+                notification_type=notification_type,
+                title=title,
+                body=body,
+            )
+        if user_ids:
+            self._db.commit()
+        return len(user_ids)
+
     def notify_price_drop(
         self,
         mess: Mess,
@@ -1024,35 +1050,21 @@ class EngagementService:
         """Create price-drop notifications for customers who favourited the mess."""
         if new_price >= old_price:
             return 0
-        user_ids = self._db.scalars(
-            select(Favourite.customer_id).where(Favourite.mess_id == mess.id)
-        ).all()
-        for uid in user_ids:
-            self._add_notification(
-                user_id=uid,
-                notification_type="price_drop",
-                title=f"Price drop at {mess.name}",
-                body=f"{thali_name} dropped from {_format_inr(old_price)} to {_format_inr(new_price)}.",
-            )
-        if user_ids:
-            self._db.commit()
-        return len(user_ids)
+        return self._notify_mess_favourites(
+            mess,
+            notification_type="price_drop",
+            title=f"Price drop at {mess.name}",
+            body=f"{thali_name} dropped from {_format_inr(old_price)} to {_format_inr(new_price)}.",
+        )
 
     def notify_nearby_offer(self, mess: Mess, *, coupon: Coupon) -> int:
         """Create offer notifications for customers who favourited the mess."""
-        user_ids = self._db.scalars(
-            select(Favourite.customer_id).where(Favourite.mess_id == mess.id)
-        ).all()
-        for uid in user_ids:
-            self._add_notification(
-                user_id=uid,
-                notification_type="nearby_offer",
-                title=f"New offer at {mess.name}: {coupon.code}",
-                body=coupon.title,
-            )
-        if user_ids:
-            self._db.commit()
-        return len(user_ids)
+        return self._notify_mess_favourites(
+            mess,
+            notification_type="nearby_offer",
+            title=f"New offer at {mess.name}: {coupon.code}",
+            body=coupon.title,
+        )
 
     # ------------------------------------------------------------------
     # Complaints

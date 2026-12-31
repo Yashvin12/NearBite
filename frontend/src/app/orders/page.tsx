@@ -150,23 +150,38 @@ function OrdersHubContent() {
 
   async function handleReadOne(id: number) {
     if (!token) return;
-    await markNotificationRead(token, id);
-    await loadAll();
+    setError(null);
+    try {
+      await markNotificationRead(token, id);
+      await loadAll();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Could not mark notification read.");
+    }
   }
 
   async function handleReadAll() {
     if (!token) return;
-    await markAllNotificationsRead(token);
-    await loadAll();
+    setError(null);
+    try {
+      await markAllNotificationsRead(token);
+      await loadAll();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Could not mark notifications read.");
+    }
   }
 
   const tabs: { key: ActivityTab; label: string; icon: typeof Receipt; count?: number }[] = [
     { key: "orders", label: "Orders", icon: Receipt, count: orders.length },
-    { key: "subscriptions", label: "Plans", icon: CalendarBlank, count: subscriptions.length },
+    {
+      key: "subscriptions",
+      label: "Subscriptions",
+      icon: CalendarBlank,
+      count: subscriptions.length,
+    },
     { key: "visits", label: "QR Visits", icon: QrCode, count: visits.length },
     {
       key: "notifications",
-      label: "Alerts",
+      label: "Notifications",
       icon: Bell,
       count: notifications.unread_count,
     },
@@ -183,7 +198,7 @@ function OrdersHubContent() {
       </header>
 
       <main className="mt-5">
-        <h1 className="font-serif text-3xl font-semibold text-ink-display">
+        <h1 className="text-3xl font-extrabold tracking-tight text-ink-display">
           Orders &amp; Activity
         </h1>
         <p className="mt-1 text-sm text-ink-muted">

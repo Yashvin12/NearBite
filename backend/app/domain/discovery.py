@@ -125,7 +125,7 @@ class _BatchContext:
     weekly_by_mess: dict[int, list[WeeklyMenuEntry]]
 
 
-def _derive_categories(mess: Mess, dietary: DietaryPreference) -> list[str]:
+def derive_mess_categories(mess: Mess, dietary: DietaryPreference) -> list[str]:
     categories: list[str] = [dietary.value]
     haystack = f"{mess.name} {mess.meal_plan} {mess.about}".lower()
     if "tiffin" in haystack and "tiffin" not in categories:
@@ -133,6 +133,9 @@ def _derive_categories(mess: Mess, dietary: DietaryPreference) -> list[str]:
     if "student" in haystack and "student-mess" not in categories:
         categories.append("student-mess")
     return categories
+
+
+_derive_categories = derive_mess_categories
 
 
 def _derive_tags(mess: Mess, dietary: DietaryPreference, thali_name: str) -> list[str]:
