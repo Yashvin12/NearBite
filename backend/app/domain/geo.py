@@ -92,19 +92,12 @@ class GeoRepository:
         radius_km: float,
         region_id: int | None,
     ) -> list[MessDistance]:
-        distance_meters = func.ST_Distance(
-            text("ST_SetSRID(ST_MakePoint(messes.lng, messes.lat), 4326)::geography"),
-            text("ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography"),
-        )
+        mess_geog = text("ST_SetSRID(ST_MakePoint(messes.lng, messes.lat), 4326)::geography")
+        origin_geog = text("ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography")
+        distance_meters = func.ST_Distance(mess_geog, origin_geog)
         stmt = (
             select(Mess, distance_meters.label("distance_m"))
-            .where(
-                func.ST_DWithin(
-                    text("ST_SetSRID(ST_MakePoint(messes.lng, messes.lat), 4326)::geography"),
-                    text("ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography"),
-                    radius_km * 1000.0,
-                )
-            )
+            .where(func.ST_DWithin(mess_geog, origin_geog, radius_km * 1000.0))
             .params(lat=center_lat, lng=center_lng)
         )
         if region_id is not None:

@@ -454,6 +454,7 @@ def seed_database(db: Session) -> dict[str, int]:
     # Seed activity rows once (guarded by checking existing records)
     if db.scalar(select(Order.id).limit(1)) is None:
         near20 = db.scalar(select(Coupon).where(Coupon.code == "NEAR20"))
+        jain15 = db.scalar(select(Coupon).where(Coupon.code == "JAIN15"))
         order_aai = Order(
             customer_id=customer1.id,
             mess_id=aai_mess.id,
@@ -483,6 +484,7 @@ def seed_database(db: Session) -> dict[str, int]:
             customer_id=customer3.id,
             mess_id=jain_mess.id,
             thali_id=jain_thali.id,
+            coupon_id=jain15.id if jain15 else None,
             original_price=Decimal("95.00"),
             discount_amount=Decimal("14.00"),
             fee_amount=Decimal("0.00"),
@@ -501,6 +503,15 @@ def seed_database(db: Session) -> dict[str, int]:
                     user_id=customer1.id,
                     order_id=order_aai.id,
                     discount_amount=Decimal("20.00"),
+                )
+            )
+        if jain15 is not None:
+            db.add(
+                CouponRedemption(
+                    coupon_id=jain15.id,
+                    user_id=customer3.id,
+                    order_id=order_jain.id,
+                    discount_amount=Decimal("14.00"),
                 )
             )
 

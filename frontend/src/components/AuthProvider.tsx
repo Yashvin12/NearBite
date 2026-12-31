@@ -8,7 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { fetchCurrentUser, isPreviewMode, loginUser, registerUser } from "@/lib/api";
+import { ApiError, fetchCurrentUser, isPreviewMode, loginUser, registerUser } from "@/lib/api";
 import type { AuthUser, RegisterInput } from "@/types/auth";
 
 interface AuthContextValue {
@@ -23,6 +23,31 @@ interface AuthContextValue {
 const STORAGE_TOKEN_KEY = "nearbite_access_token_v1";
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function safeStorageGet(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch (err) {
+    console.warn("Unable to read auth token from localStorage", err);
+    return null;
+  }
+}
+
+function safeStorageSet(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch (err) {
+    console.warn("Unable to persist auth token to localStorage", err);
+  }
+}
+
+function safeStorageRemove(key: string): void {
+  try {
+    window.localStorage.removeItem(key);
+  } catch (err) {
+    console.warn("Unable to remove auth token from localStorage", err);
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -35,22 +60,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!cancelled) setIsLoading(false);
         return;
       }
+      const stored = safeStorageGet(STORAGE_TOKEN_KEY);
+      if (!stored) {
+        if (!cancelled) setIsLoading(false);
+        return;
+      }
       try {
-        const stored = window.localStorage.getItem(STORAGE_TOKEN_KEY);
-        if (!stored) {
-          if (!cancelled) setIsLoading(false);
-          return;
-        }
         const me = await fetchCurrentUser(stored);
         if (!cancelled) {
           setToken(stored);
           setUser(me);
         }
-      } catch {
-        try {
-          window.localStorage.removeItem(STORAGE_TOKEN_KEY);
-        } catch {
-          // Ignore storage errors
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          safeStorageRemove(STORAGE_TOKEN_KEY);
+        } else {
+          console.warn("Session restoration deferred due to transient error", err);
         }
       } finally {
         if (!cancelled) setIsLoading(false);
@@ -65,11 +90,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const persistSession = useCallback((nextToken: string, nextUser: AuthUser) => {
     setToken(nextToken);
     setUser(nextUser);
-    try {
-      window.localStorage.setItem(STORAGE_TOKEN_KEY, nextToken);
-    } catch {
-      // Ignore storage errors
-    }
+    safeStorageSet(STORAGE_TOKEN_KEY, nextToken);
   }, []);
 
   const login = useCallback(
@@ -93,11 +114,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(() => {
     setToken(null);
     setUser(null);
-    try {
-      window.localStorage.removeItem(STORAGE_TOKEN_KEY);
-    } catch {
-      // Ignore storage errors
-    }
+    safeStorageRemove(STORAGE_TOKEN_KEY);
   }, []);
 
   const value = useMemo(

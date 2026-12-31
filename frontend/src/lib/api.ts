@@ -1,19 +1,31 @@
 import { PREVIEW_LOCALITIES, PREVIEW_MESSES } from "@/data/previewCatalog";
 import { evaluateEffectivePrice } from "@/lib/pricing";
 import type {
+  AdminSummary,
   AuthTokenResponse,
   AuthUser,
   OtpPurpose,
   OtpRequestResponse,
+  OwnerSummary,
   RegisterInput,
 } from "@/types/auth";
 import type { DiscoveryQuery, MessListing, RankedMess } from "@/types/nearbite";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL;
 
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
 function requireApiBaseUrl(): string {
   if (!API_BASE_URL) {
-    throw new Error("Backend API URL is not configured (set NEXT_PUBLIC_API_URL).");
+    throw new ApiError(0, "Backend API URL is not configured (set NEXT_PUBLIC_API_URL).");
   }
   return API_BASE_URL.replace(/\/+$/, "");
 }
@@ -25,9 +37,22 @@ async function parseErrorDetail(res: Response, fallback: string): Promise<string
       return data.detail;
     }
   } catch {
-    // Fallback to generic HTTP error text when body is not JSON.
+    // Non-JSON error body falls back to HTTP status text below.
   }
   return `${fallback} (${res.status})`;
+}
+
+async function apiRequest<T>(
+  path: string,
+  init: RequestInit,
+  fallbackError: string,
+): Promise<T> {
+  const base = requireApiBaseUrl();
+  const res = await fetch(`${base}${path}`, init);
+  if (!res.ok) {
+    throw new ApiError(res.status, await parseErrorDetail(res, fallbackError));
+  }
+  return (await res.json()) as T;
 }
 
 /**
@@ -151,29 +176,26 @@ export async function fetchDiscovery(query: DiscoveryQuery = {}): Promise<Ranked
   if (query.openOnly) params.set("open_only", "true");
   if (query.sortBy) params.set("sort_by", query.sortBy);
 
-  const res = await fetch(`${API_BASE_URL}/api/discovery?${params.toString()}`, {
-    cache: "no-store",
-  });
-  if (!res.ok) {
-    throw new Error(`Discovery request failed (${res.status})`);
-  }
-  return (await res.json()) as RankedMess[];
+  return apiRequest<RankedMess[]>(
+    `/api/discovery?${params.toString()}`,
+    { cache: "no-store" },
+    "Discovery request failed",
+  );
 }
 
-export async function requestOtp(
+export function requestOtp(
   identifier: string,
   purpose: OtpPurpose = "register",
 ): Promise<OtpRequestResponse> {
-  const base = requireApiBaseUrl();
-  const res = await fetch(`${base}/api/auth/otp/request`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ identifier, purpose }),
-  });
-  if (!res.ok) {
-    throw new Error(await parseErrorDetail(res, "OTP request failed"));
-  }
-  return (await res.json()) as OtpRequestResponse;
+  return apiRequest<OtpRequestResponse>(
+    "/api/auth/otp/request",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifier, purpose }),
+    },
+    "OTP request failed",
+  );
 }
 
 export async function verifyOtp(
@@ -181,56 +203,62 @@ export async function verifyOtp(
   code: string,
   purpose: OtpPurpose = "register",
 ): Promise<boolean> {
-  const base = requireApiBaseUrl();
-  const res = await fetch(`${base}/api/auth/otp/verify`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ identifier, purpose, code }),
-  });
-  if (!res.ok) {
-    throw new Error(await parseErrorDetail(res, "OTP verification failed"));
-  }
-  const data = (await res.json()) as { verified: boolean };
+  const data = await apiRequest<{ verified: boolean }>(
+    "/api/auth/otp/verify",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifier, purpose, code }),
+    },
+    "OTP verification failed",
+  );
   return data.verified;
 }
 
-export async function registerUser(input: RegisterInput): Promise<AuthTokenResponse> {
-  const base = requireApiBaseUrl();
-  const res = await fetch(`${base}/api/auth/register`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  if (!res.ok) {
-    throw new Error(await parseErrorDetail(res, "Registration failed"));
-  }
-  return (await res.json()) as AuthTokenResponse;
+export function registerUser(input: RegisterInput): Promise<AuthTokenResponse> {
+  return apiRequest<AuthTokenResponse>(
+    "/api/auth/register",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    },
+    "Registration failed",
+  );
 }
 
-export async function loginUser(
-  identifier: string,
-  password: string,
-): Promise<AuthTokenResponse> {
-  const base = requireApiBaseUrl();
-  const res = await fetch(`${base}/api/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ identifier, password }),
-  });
-  if (!res.ok) {
-    throw new Error(await parseErrorDetail(res, "Sign in failed"));
-  }
-  return (await res.json()) as AuthTokenResponse;
+export function loginUser(identifier: string, password: string): Promise<AuthTokenResponse> {
+  return apiRequest<AuthTokenResponse>(
+    "/api/auth/login",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifier, password }),
+    },
+    "Sign in failed",
+  );
 }
 
-export async function fetchCurrentUser(token: string): Promise<AuthUser> {
-  const base = requireApiBaseUrl();
-  const res = await fetch(`${base}/api/auth/me`, {
-    headers: { Authorization: `Bearer ${token}` },
-    cache: "no-store",
-  });
-  if (!res.ok) {
-    throw new Error(await parseErrorDetail(res, "Session check failed"));
-  }
-  return (await res.json()) as AuthUser;
+export function fetchCurrentUser(token: string): Promise<AuthUser> {
+  return apiRequest<AuthUser>(
+    "/api/auth/me",
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Session check failed",
+  );
+}
+
+export function fetchOwnerSummary(token: string): Promise<OwnerSummary> {
+  return apiRequest<OwnerSummary>(
+    "/api/owner/summary",
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Owner summary request failed",
+  );
+}
+
+export function fetchAdminSummary(token: string): Promise<AdminSummary> {
+  return apiRequest<AdminSummary>(
+    "/api/admin/summary",
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Admin summary request failed",
+  );
 }

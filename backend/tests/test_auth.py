@@ -177,7 +177,7 @@ def test_login_and_duplicate_registration_behavior(client: TestClient) -> None:
             "role": "owner",
         },
     )
-    assert duplicate.status_code in {400, 409}
+    assert duplicate.status_code == 400
 
 
 def test_me_endpoint_rejects_missing_and_invalid_tokens(client: TestClient) -> None:

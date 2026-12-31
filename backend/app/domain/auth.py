@@ -1,5 +1,6 @@
 """Auth domain module encapsulating OTP, registration, login, and JWT logic."""
 
+from dataclasses import dataclass
 from datetime import timedelta
 
 import jwt
@@ -22,6 +23,14 @@ from app.db.models import DietaryPreference, OtpPurpose, OtpVerification, User, 
 from app.domain.ports import OtpDeliveryPort
 
 
+@dataclass(frozen=True)
+class OtpRequestResult:
+    identifier: str
+    purpose: OtpPurpose
+    expires_in_seconds: int
+    debug_otp: str | None = None
+
+
 class AuthError(Exception):
     """Domain error mapped cleanly to an HTTP status code and detail message."""
 
@@ -41,7 +50,7 @@ class AuthService:
         self._settings = settings
         self._otp_delivery = otp_delivery
 
-    def request_otp(self, *, identifier: str, purpose: OtpPurpose) -> dict[str, object]:
+    def request_otp(self, *, identifier: str, purpose: OtpPurpose) -> OtpRequestResult:
         normalized = normalize_identifier(identifier)
         code = generate_otp_code(6)
         expires_at = utcnow() + timedelta(minutes=self._settings.otp_expire_minutes)
@@ -58,14 +67,12 @@ class AuthService:
 
         self._otp_delivery.deliver(identifier=normalized, code=code, purpose=purpose.value)
 
-        response: dict[str, object] = {
-            "identifier": normalized,
-            "purpose": purpose.value,
-            "expires_in_seconds": self._settings.otp_expire_minutes * 60,
-        }
-        if self._settings.is_dev_or_test:
-            response["debug_otp"] = code
-        return response
+        return OtpRequestResult(
+            identifier=normalized,
+            purpose=purpose,
+            expires_in_seconds=self._settings.otp_expire_minutes * 60,
+            debug_otp=code if self._settings.is_dev_or_test else None,
+        )
 
     def verify_otp(self, *, identifier: str, purpose: OtpPurpose, code: str) -> bool:
         normalized = normalize_identifier(identifier)

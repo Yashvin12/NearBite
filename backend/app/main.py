@@ -1,8 +1,9 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -12,6 +13,7 @@ from app.api.routes import portals as portal_routes
 from app.core.config import Settings, get_settings
 from app.db.session import get_db, init_db
 from app.domain.adapters import LocalOtpDeliveryAdapter, build_cache_adapter
+from app.domain.auth import AuthError
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -40,6 +42,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app.exception_handler(AuthError)
+    async def auth_error_handler(_request: Request, exc: AuthError) -> JSONResponse:
+        headers = {"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else None
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail}, headers=headers)
 
     app.include_router(auth_routes.router)
     app.include_router(portal_routes.router)
