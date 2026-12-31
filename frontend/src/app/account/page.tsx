@@ -7,6 +7,7 @@ import {
   Storefront,
   UsersThree,
 } from "@phosphor-icons/react/dist/ssr";
+import { AuthStatusBar } from "@/components/AuthStatusBar";
 import { BrandLogo } from "@/components/BrandLogo";
 import { DesktopNav } from "@/components/Navigation";
 
@@ -77,6 +78,10 @@ export default function AccountPage() {
           backend, owner AI, and regional admin tracks are open on GitHub for
           teammates to claim in parallel.
         </p>
+
+        <div className="mt-5">
+          <AuthStatusBar />
+        </div>
 
         <div className="mt-6 grid gap-3 sm:grid-cols-2">
           {TEAM_TRACKS.map(({ title, issue, status, description, icon: Icon, url }) => (
