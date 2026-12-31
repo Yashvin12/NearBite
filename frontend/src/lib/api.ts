@@ -1,8 +1,34 @@
 import { PREVIEW_LOCALITIES, PREVIEW_MESSES } from "@/data/previewCatalog";
 import { evaluateEffectivePrice } from "@/lib/pricing";
+import type {
+  AuthTokenResponse,
+  AuthUser,
+  OtpPurpose,
+  OtpRequestResponse,
+  RegisterInput,
+} from "@/types/auth";
 import type { DiscoveryQuery, MessListing, RankedMess } from "@/types/nearbite";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL;
+
+function requireApiBaseUrl(): string {
+  if (!API_BASE_URL) {
+    throw new Error("Backend API URL is not configured (set NEXT_PUBLIC_API_URL).");
+  }
+  return API_BASE_URL.replace(/\/+$/, "");
+}
+
+async function parseErrorDetail(res: Response, fallback: string): Promise<string> {
+  try {
+    const data = (await res.json()) as { detail?: unknown };
+    if (typeof data.detail === "string" && data.detail.trim().length > 0) {
+      return data.detail;
+    }
+  } catch {
+    // Fallback to generic HTTP error text when body is not JSON.
+  }
+  return `${fallback} (${res.status})`;
+}
 
 /**
  * Centralized NearBite API client seam.
@@ -132,4 +158,79 @@ export async function fetchDiscovery(query: DiscoveryQuery = {}): Promise<Ranked
     throw new Error(`Discovery request failed (${res.status})`);
   }
   return (await res.json()) as RankedMess[];
+}
+
+export async function requestOtp(
+  identifier: string,
+  purpose: OtpPurpose = "register",
+): Promise<OtpRequestResponse> {
+  const base = requireApiBaseUrl();
+  const res = await fetch(`${base}/api/auth/otp/request`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ identifier, purpose }),
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorDetail(res, "OTP request failed"));
+  }
+  return (await res.json()) as OtpRequestResponse;
+}
+
+export async function verifyOtp(
+  identifier: string,
+  code: string,
+  purpose: OtpPurpose = "register",
+): Promise<boolean> {
+  const base = requireApiBaseUrl();
+  const res = await fetch(`${base}/api/auth/otp/verify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ identifier, purpose, code }),
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorDetail(res, "OTP verification failed"));
+  }
+  const data = (await res.json()) as { verified: boolean };
+  return data.verified;
+}
+
+export async function registerUser(input: RegisterInput): Promise<AuthTokenResponse> {
+  const base = requireApiBaseUrl();
+  const res = await fetch(`${base}/api/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorDetail(res, "Registration failed"));
+  }
+  return (await res.json()) as AuthTokenResponse;
+}
+
+export async function loginUser(
+  identifier: string,
+  password: string,
+): Promise<AuthTokenResponse> {
+  const base = requireApiBaseUrl();
+  const res = await fetch(`${base}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ identifier, password }),
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorDetail(res, "Sign in failed"));
+  }
+  return (await res.json()) as AuthTokenResponse;
+}
+
+export async function fetchCurrentUser(token: string): Promise<AuthUser> {
+  const base = requireApiBaseUrl();
+  const res = await fetch(`${base}/api/auth/me`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorDetail(res, "Session check failed"));
+  }
+  return (await res.json()) as AuthUser;
 }
