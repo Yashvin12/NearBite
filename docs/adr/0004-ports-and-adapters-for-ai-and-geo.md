@@ -1,0 +1,3 @@
+# Ports and adapters for AI inference, STT, OCR, and caching
+
+External AI dependencies—Groq LLM (`LLMIntentExtractor`), Whisper STT (`SpeechToTextPort`), and PaddleOCR (`MenuOCRPort`)—plus caching (`CachePort`) sit behind Python `Protocol` interfaces injected into domain modules. When API keys or native model weights are absent (e.g., offline CI or local demos), deterministic local adapters satisfy the exact same contract so every workflow remains verifiable without fragile mocks scattered across callers. When configured via environment variables (`GROQ_API_KEY`, `WHISPER_PROVIDER`, `OCR_PROVIDER`, `REDIS_URL`), production adapters plug in at the same seam.
