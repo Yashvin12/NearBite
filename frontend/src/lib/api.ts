@@ -1,6 +1,19 @@
 import { PREVIEW_LOCALITIES, PREVIEW_MESSES } from "@/data/previewCatalog";
 import { evaluateEffectivePrice } from "@/lib/pricing";
 import type {
+  AdminAnomaliesReport,
+  AdminBroadcastResult,
+  AdminComplaintRecord,
+  AdminComplaintStatus,
+  AdminKPIs,
+  AdminMapData,
+  AdminMessRecord,
+  AdminMessVerifyResult,
+  AdminPricingMonitor,
+  AdminRegionConfig,
+  VerificationStatus,
+} from "@/types/admin";
+import type {
   AdminSummary,
   AuthTokenResponse,
   AuthUser,
@@ -1315,4 +1328,179 @@ export function fetchOwnerAnalytics(token: string, messId?: number): Promise<Own
     { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
     "Could not load owner analytics",
   );
+}
+
+// ----------------------------------------------------------------------
+// Regional Admin Portal API (#6)
+// ----------------------------------------------------------------------
+
+export function fetchAdminRegion(token: string): Promise<AdminRegionConfig> {
+  return apiRequest<AdminRegionConfig>(
+    "/api/admin/region",
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load assigned Region",
+  );
+}
+
+export function updateAdminRegionRadius(
+  token: string,
+  radiusKm: number,
+): Promise<AdminRegionConfig> {
+  return apiRequest<AdminRegionConfig>(
+    "/api/admin/region",
+    {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ radius_km: radiusKm }),
+    },
+    "Could not update Region radius",
+  );
+}
+
+export function fetchAdminKPIs(token: string): Promise<AdminKPIs> {
+  return apiRequest<AdminKPIs>(
+    "/api/admin/kpis",
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load regional KPIs",
+  );
+}
+
+export function fetchAdminMesses(
+  token: string,
+  filters?: { status?: VerificationStatus; isOpen?: boolean; search?: string },
+): Promise<AdminMessRecord[]> {
+  const params = new URLSearchParams();
+  if (filters?.status) params.set("verification_status", filters.status);
+  if (filters?.isOpen !== undefined) params.set("is_open", String(filters.isOpen));
+  if (filters?.search?.trim()) params.set("search", filters.search.trim());
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  return apiRequest<AdminMessRecord[]>(
+    `/api/admin/messes${qs}`,
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load regional messes",
+  );
+}
+
+export function verifyAdminMess(
+  token: string,
+  messId: number,
+  input: { status: "approved" | "rejected"; notes?: string },
+): Promise<AdminMessVerifyResult> {
+  return apiRequest<AdminMessVerifyResult>(
+    `/api/admin/messes/${messId}/verify`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(input),
+    },
+    "Could not update mess verification",
+  );
+}
+
+export function fetchAdminMapData(token: string): Promise<AdminMapData> {
+  return apiRequest<AdminMapData>(
+    "/api/admin/map",
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load regional map data",
+  );
+}
+
+export function fetchAdminPricingMonitor(token: string): Promise<AdminPricingMonitor> {
+  return apiRequest<AdminPricingMonitor>(
+    "/api/admin/pricing-monitor",
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load pricing and coupon monitor",
+  );
+}
+
+export function fetchAdminComplaints(
+  token: string,
+  filters?: { status?: AdminComplaintStatus; category?: string; messId?: number },
+): Promise<AdminComplaintRecord[]> {
+  const params = new URLSearchParams();
+  if (filters?.status) params.set("status", filters.status);
+  if (filters?.category?.trim()) params.set("category", filters.category.trim());
+  if (filters?.messId !== undefined) params.set("mess_id", String(filters.messId));
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  return apiRequest<AdminComplaintRecord[]>(
+    `/api/admin/complaints${qs}`,
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load regional complaints",
+  );
+}
+
+export function updateAdminComplaint(
+  token: string,
+  complaintId: number,
+  input: { status: AdminComplaintStatus; admin_notes?: string },
+): Promise<AdminComplaintRecord> {
+  return apiRequest<AdminComplaintRecord>(
+    `/api/admin/complaints/${complaintId}`,
+    {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(input),
+    },
+    "Could not update complaint status",
+  );
+}
+
+export function broadcastAdminNotification(
+  token: string,
+  input: {
+    title: string;
+    body: string;
+    notification_type?: string;
+    owner_ids?: number[];
+    verified_only?: boolean;
+  },
+): Promise<AdminBroadcastResult> {
+  return apiRequest<AdminBroadcastResult>(
+    "/api/admin/notifications/broadcast",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(input),
+    },
+    "Could not send owner broadcast",
+  );
+}
+
+export function fetchAdminAnomalies(token: string): Promise<AdminAnomaliesReport> {
+  return apiRequest<AdminAnomaliesReport>(
+    "/api/admin/anomalies",
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load anomaly alerts",
+  );
+}
+
+export async function downloadAdminReport(
+  token: string,
+  format: "json" | "csv",
+): Promise<{ blob: Blob; filename: string }> {
+  const baseUrl = requireApiBaseUrl();
+  const res = await fetch(`${baseUrl}/api/admin/reports/export?format=${format}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new ApiError(res.status, await parseErrorDetail(res, "Could not export report"));
+  }
+  const disposition = res.headers.get("Content-Disposition") ?? "";
+  const match = disposition.match(/filename="([^"]+)"/);
+  const filename = match?.[1] ?? `nearbite-region-report.${format}`;
+  const blob = await res.blob();
+  return { blob, filename };
 }
