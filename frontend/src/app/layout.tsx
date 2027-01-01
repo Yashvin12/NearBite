@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
-import { JetBrains_Mono, Lora, Plus_Jakarta_Sans } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { AuthProvider } from "@/components/AuthProvider";
 import { BottomNav } from "@/components/Navigation";
 import { NearBiteProvider } from "@/components/NearBiteProvider";
@@ -12,19 +12,19 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   display: "swap",
 });
 
-const lora = Lora({
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
-  variable: "--font-lora",
-  display: "swap",
-});
-
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   weight: ["500", "700"],
   variable: "--font-jetbrains-mono",
   display: "swap",
 });
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#FFFFFF",
+};
 
 export const metadata: Metadata = {
   title: "NearBite — Affordable Food. Nearby Messes.",
@@ -40,12 +40,14 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${plusJakartaSans.variable} ${lora.variable} ${jetbrainsMono.variable}`}
+      className={`${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
     >
       <body className="min-h-[100dvh] bg-canvas text-ink">
         <AuthProvider>
           <NearBiteProvider>
-            <div className="min-h-[100dvh] pb-24 md:pb-12">{children}</div>
+            <div className="min-h-[100dvh] pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-12">
+              {children}
+            </div>
             <BottomNav />
           </NearBiteProvider>
         </AuthProvider>
