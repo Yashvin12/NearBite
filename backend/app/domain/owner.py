@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -59,6 +59,13 @@ ALLOWED_AUDIO_EXTENSIONS: tuple[str, ...] = (".wav", ".mp3", ".m4a", ".webm")
 ALLOWED_OCR_EXTENSIONS: tuple[str, ...] = (".png", ".jpg", ".jpeg", ".webp", ".pdf")
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
 
+READ_ONLY_ACTIONS = frozenset(
+    {
+        "query_weekly_sales",
+        "query_most_ordered_thali",
+    }
+)
+
 MUTATION_ACTIONS = frozenset(
     {
         "set_thali_price",
@@ -103,6 +110,34 @@ def _parse_decimal(raw: Any, field_name: str, *, allow_zero: bool = True) -> Dec
     if value < 0 or (not allow_zero and value == 0):
         raise OwnerError(400, f"Field '{field_name}' must be {'positive' if not allow_zero else 'non-negative'}")
     return value
+
+
+def _parse_int(raw: Any, field_name: str, *, minimum: int = 1, maximum: int | None = None) -> int:
+    if raw is None or raw == "" or isinstance(raw, bool):
+        raise OwnerError(400, f"Invalid integer value for '{field_name}'")
+    try:
+        value = int(raw)
+    except (ValueError, TypeError) as exc:
+        raise OwnerError(400, f"Invalid integer value for '{field_name}'") from exc
+    if str(raw).strip() not in {str(value), f"{value}.0"}:
+        raise OwnerError(400, f"Field '{field_name}' must be an integer")
+    if value < minimum:
+        raise OwnerError(400, f"Field '{field_name}' must be at least {minimum}")
+    if maximum is not None and value > maximum:
+        raise OwnerError(400, f"Field '{field_name}' cannot exceed {maximum}")
+    return value
+
+
+def _parse_bool(raw: Any, field_name: str) -> bool:
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, str):
+        lowered = raw.strip().lower()
+        if lowered in {"true", "1", "yes"}:
+            return True
+        if lowered in {"false", "0", "no"}:
+            return False
+    raise OwnerError(400, f"Field '{field_name}' must be a boolean")
 
 
 def _parse_dietary(raw: Any) -> DietaryPreference:
@@ -450,8 +485,9 @@ class OwnerAIAssistant:
         )
         merged_flags = list(dict.fromkeys([*extra_flags, *intent.uncertainty_flags]))
         language = intent.language or language_hint or "en"
+        is_mutation = intent.detected_action in MUTATION_ACTIONS or intent.detected_action not in READ_ONLY_ACTIONS
 
-        if not intent.is_mutation:
+        if not is_mutation:
             answer, snapshot = self._execute_read_only_query(mess=mess, intent=intent, language=language)
             return AICommandResult(
                 source_type=source_type.value,
@@ -799,10 +835,8 @@ class OwnerPortalService:
         after_state: dict[str, Any] = {}
 
         if action == "set_thali_price":
-            thali_id = final_payload.get("thali_id")
-            if thali_id is None:
-                raise OwnerError(400, "A target thali_id is required to approve a price change")
-            thali = self._db.get(Thali, int(thali_id))
+            thali_id = _parse_int(final_payload.get("thali_id"), "thali_id", minimum=1)
+            thali = self._db.get(Thali, thali_id)
             if thali is None or thali.mess_id != mess.id:
                 raise OwnerError(404, "Target thali not found in this mess")
             new_price = _parse_decimal(final_payload.get("original_price"), "original_price", allow_zero=False)
@@ -826,16 +860,14 @@ class OwnerPortalService:
                 )
 
         elif action == "set_thali_availability":
-            thali_id = final_payload.get("thali_id")
-            if thali_id is None:
-                raise OwnerError(400, "A target thali_id is required to approve availability change")
-            thali = self._db.get(Thali, int(thali_id))
+            thali_id = _parse_int(final_payload.get("thali_id"), "thali_id", minimum=1)
+            thali = self._db.get(Thali, thali_id)
             if thali is None or thali.mess_id != mess.id:
                 raise OwnerError(404, "Target thali not found in this mess")
             if "is_available" not in final_payload:
                 raise OwnerError(400, "Missing 'is_available' field")
             before_state = _serialize_thali(thali)
-            thali.is_available = bool(final_payload["is_available"])
+            thali.is_available = _parse_bool(final_payload["is_available"], "is_available")
             self._db.flush()
             after_state = _serialize_thali(thali)
             entity_type = "thali"
@@ -873,28 +905,17 @@ class OwnerPortalService:
 
         elif action == "create_coupon":
             code = str(final_payload.get("code") or "").strip().upper()
-            if len(code) < 3 or len(code) > 40:
-                raise OwnerError(400, "Coupon code must be between 3 and 40 characters")
-            existing = self._db.scalar(
-                select(Coupon).where(Coupon.mess_id == mess.id, Coupon.code == code)
-            )
-            if existing is not None:
-                raise OwnerError(409, f"Coupon code '{code}' already exists for this mess")
             discount_type_raw = str(final_payload.get("discount_type") or "flat").lower()
             if discount_type_raw not in {"flat", "percent"}:
                 raise OwnerError(400, "discount_type must be 'flat' or 'percent'")
             discount_type = DiscountType(discount_type_raw)
             discount_value = _parse_decimal(final_payload.get("discount_value"), "discount_value", allow_zero=False)
-            if discount_type == DiscountType.PERCENT and discount_value > Decimal("100.00"):
-                raise OwnerError(400, "Percentage discount cannot exceed 100")
             min_order_value = _parse_decimal(final_payload.get("min_order_value", 0), "min_order_value")
             raw_cap = final_payload.get("max_discount_cap")
-            max_cap = _parse_decimal(raw_cap, "max_discount_cap", allow_zero=False) if raw_cap is not None else None
-            expiry_days = int(final_payload.get("expiry_days") or 7)
-            if expiry_days < 1 or expiry_days > 365:
-                raise OwnerError(400, "expiry_days must be between 1 and 365")
-            usage_limit = int(final_payload.get("usage_limit") or 100)
-            per_customer_limit = int(final_payload.get("per_customer_limit") or 1)
+            max_cap = _parse_decimal(raw_cap, "max_discount_cap", allow_zero=False) if raw_cap not in (None, "") else None
+            expiry_days = _parse_int(final_payload.get("expiry_days", 7), "expiry_days", minimum=1, maximum=365)
+            usage_limit = _parse_int(final_payload.get("usage_limit", 100), "usage_limit", minimum=1, maximum=100000)
+            per_customer_limit = _parse_int(final_payload.get("per_customer_limit", 1), "per_customer_limit", minimum=1, maximum=1000)
             title = str(
                 final_payload.get("title")
                 or (
@@ -903,41 +924,30 @@ class OwnerPortalService:
                     else f"Flat {_format_inr(discount_value)} off"
                 )
             )
-            coupon = Coupon(
-                mess_id=mess.id,
+            coupon, notifications_sent = self._create_coupon_record(
+                mess=mess,
                 code=code,
                 title=title,
                 discount_type=discount_type,
                 discount_value=discount_value,
-                max_discount_cap=max_cap,
                 min_order_value=min_order_value,
+                max_discount_cap=max_cap,
                 applicable_categories=list(final_payload.get("applicable_categories") or []),
-                starts_at=utcnow(),
                 expires_at=utcnow() + timedelta(days=expiry_days),
-                usage_count=0,
                 usage_limit=usage_limit,
                 per_customer_limit=per_customer_limit,
                 is_active=True,
             )
-            self._db.add(coupon)
-            self._db.flush()
-            before_state = {"exists": False, "code": code}
+            before_state = {"exists": False, "code": coupon.code}
             after_state = _serialize_coupon(coupon)
             entity_type = "coupon"
             entity_id = coupon.id
-            notifications_sent = _notify_customers(
-                self._db,
-                mess_id=mess.id,
-                notification_type="new_offer",
-                title=f"New offer at {mess.name}: {code}",
-                body=f"Use {code} to get {title}" + (f" on orders above {_format_inr(min_order_value)}." if min_order_value > 0 else "."),
-            )
 
         elif action == "set_mess_closure":
             if "is_open" not in final_payload:
                 raise OwnerError(400, "Missing 'is_open' field")
             before_state = {"mess_id": mess.id, "name": mess.name, "is_open": mess.is_open}
-            mess.is_open = bool(final_payload["is_open"])
+            mess.is_open = _parse_bool(final_payload["is_open"], "is_open")
             self._db.flush()
             after_state = {
                 "mess_id": mess.id,
@@ -1358,11 +1368,10 @@ class OwnerPortalService:
         ).all()
         return [_serialize_coupon(c) for c in coupons]
 
-    def create_coupon(
+    def _create_coupon_record(
         self,
-        owner: User,
         *,
-        mess_id: int,
+        mess: Mess,
         code: str,
         title: str,
         discount_type: DiscountType,
@@ -1374,9 +1383,10 @@ class OwnerPortalService:
         usage_limit: int = 100,
         per_customer_limit: int = 1,
         is_active: bool = True,
-    ) -> dict[str, Any]:
-        mess = _require_owned_mess(self._db, owner, mess_id)
+    ) -> tuple[Coupon, int]:
         normalized_code = code.strip().upper()
+        if len(normalized_code) < 3 or len(normalized_code) > 40:
+            raise OwnerError(400, "Coupon code must be between 3 and 40 characters")
         existing = self._db.scalar(
             select(Coupon).where(Coupon.mess_id == mess.id, Coupon.code == normalized_code)
         )
@@ -1403,15 +1413,51 @@ class OwnerPortalService:
         )
         self._db.add(coupon)
         self._db.flush()
-        after = _serialize_coupon(coupon)
+        notifications_sent = 0
         if is_active:
-            _notify_customers(
+            min_clause = f" on orders above {_format_inr(min_order_value)}." if min_order_value > 0 else "."
+            notifications_sent = _notify_customers(
                 self._db,
                 mess_id=mess.id,
                 notification_type="new_offer",
                 title=f"New offer at {mess.name}: {normalized_code}",
-                body=f"Use {normalized_code} for {coupon.title}.",
+                body=f"Use {normalized_code} to get {coupon.title}{min_clause}",
             )
+        return coupon, notifications_sent
+
+    def create_coupon(
+        self,
+        owner: User,
+        *,
+        mess_id: int,
+        code: str,
+        title: str,
+        discount_type: DiscountType,
+        discount_value: Decimal,
+        min_order_value: Decimal = Decimal("0.00"),
+        max_discount_cap: Decimal | None = None,
+        applicable_categories: list[str] | None = None,
+        expires_at: datetime | None = None,
+        usage_limit: int = 100,
+        per_customer_limit: int = 1,
+        is_active: bool = True,
+    ) -> dict[str, Any]:
+        mess = _require_owned_mess(self._db, owner, mess_id)
+        coupon, _ = self._create_coupon_record(
+            mess=mess,
+            code=code,
+            title=title,
+            discount_type=discount_type,
+            discount_value=discount_value,
+            min_order_value=min_order_value,
+            max_discount_cap=max_discount_cap,
+            applicable_categories=applicable_categories,
+            expires_at=expires_at,
+            usage_limit=usage_limit,
+            per_customer_limit=per_customer_limit,
+            is_active=is_active,
+        )
+        after = _serialize_coupon(coupon)
         _record_audit_log(
             self._db,
             actor_id=owner.id,
@@ -1511,9 +1557,8 @@ class OwnerPortalService:
             reorder_threshold=reorder_threshold,
         )
         self._db.add(item)
-        self._db.commit()
-        self._db.refresh(item)
-        return {
+        self._db.flush()
+        after = {
             "id": item.id,
             "mess_id": item.mess_id,
             "name": item.name,
@@ -1523,6 +1568,20 @@ class OwnerPortalService:
             "is_low_stock": float(item.quantity) <= float(item.reorder_threshold),
             "updated_at": _ensure_utc(item.updated_at).isoformat(),
         }
+        _record_audit_log(
+            self._db,
+            actor_id=owner.id,
+            mess_id=mess.id,
+            action="inventory_item_created",
+            entity_type="inventory_item",
+            entity_id=item.id,
+            before_state={},
+            after_state=after,
+        )
+        self._db.commit()
+        self._db.refresh(item)
+        after["updated_at"] = _ensure_utc(item.updated_at).isoformat()
+        return after
 
     def update_inventory_item(
         self,
@@ -1537,7 +1596,14 @@ class OwnerPortalService:
         item = self._db.get(InventoryItem, item_id)
         if item is None:
             raise OwnerError(404, "Inventory item not found")
-        _require_owned_mess(self._db, owner, item.mess_id)
+        mess = _require_owned_mess(self._db, owner, item.mess_id)
+        before = {
+            "id": item.id,
+            "name": item.name,
+            "quantity": float(item.quantity),
+            "unit": item.unit,
+            "reorder_threshold": float(item.reorder_threshold),
+        }
         if name is not None:
             item.name = name.strip()
         if quantity is not None:
@@ -1546,9 +1612,8 @@ class OwnerPortalService:
             item.unit = unit.strip()
         if reorder_threshold is not None:
             item.reorder_threshold = reorder_threshold
-        self._db.commit()
-        self._db.refresh(item)
-        return {
+        self._db.flush()
+        after = {
             "id": item.id,
             "mess_id": item.mess_id,
             "name": item.name,
@@ -1558,13 +1623,44 @@ class OwnerPortalService:
             "is_low_stock": float(item.quantity) <= float(item.reorder_threshold),
             "updated_at": _ensure_utc(item.updated_at).isoformat(),
         }
+        _record_audit_log(
+            self._db,
+            actor_id=owner.id,
+            mess_id=mess.id,
+            action="inventory_item_updated",
+            entity_type="inventory_item",
+            entity_id=item.id,
+            before_state=before,
+            after_state=after,
+        )
+        self._db.commit()
+        self._db.refresh(item)
+        after["updated_at"] = _ensure_utc(item.updated_at).isoformat()
+        return after
 
     def delete_inventory_item(self, owner: User, *, item_id: int) -> None:
         item = self._db.get(InventoryItem, item_id)
         if item is None:
             raise OwnerError(404, "Inventory item not found")
-        _require_owned_mess(self._db, owner, item.mess_id)
+        mess = _require_owned_mess(self._db, owner, item.mess_id)
+        before = {
+            "id": item.id,
+            "name": item.name,
+            "quantity": float(item.quantity),
+            "unit": item.unit,
+            "reorder_threshold": float(item.reorder_threshold),
+        }
         self._db.delete(item)
+        _record_audit_log(
+            self._db,
+            actor_id=owner.id,
+            mess_id=mess.id,
+            action="inventory_item_deleted",
+            entity_type="inventory_item",
+            entity_id=item_id,
+            before_state=before,
+            after_state={},
+        )
         self._db.commit()
 
     # ------------------------------------------------------------------
@@ -1622,9 +1718,8 @@ class OwnerPortalService:
             expense_date=expense_date or date.today(),
         )
         self._db.add(expense)
-        self._db.commit()
-        self._db.refresh(expense)
-        return {
+        self._db.flush()
+        after = {
             "id": expense.id,
             "mess_id": expense.mess_id,
             "category": expense.category,
@@ -1633,13 +1728,41 @@ class OwnerPortalService:
             "expense_date": expense.expense_date.isoformat(),
             "created_at": _ensure_utc(expense.created_at).isoformat(),
         }
+        _record_audit_log(
+            self._db,
+            actor_id=owner.id,
+            mess_id=mess.id,
+            action="expense_created",
+            entity_type="daily_expense",
+            entity_id=expense.id,
+            before_state={},
+            after_state=after,
+        )
+        self._db.commit()
+        return after
 
     def delete_expense(self, owner: User, *, expense_id: int) -> None:
         expense = self._db.get(DailyExpense, expense_id)
         if expense is None:
             raise OwnerError(404, "Expense record not found")
-        _require_owned_mess(self._db, owner, expense.mess_id)
+        mess = _require_owned_mess(self._db, owner, expense.mess_id)
+        before = {
+            "id": expense.id,
+            "category": expense.category,
+            "amount": float(expense.amount),
+            "expense_date": expense.expense_date.isoformat(),
+        }
         self._db.delete(expense)
+        _record_audit_log(
+            self._db,
+            actor_id=owner.id,
+            mess_id=mess.id,
+            action="expense_deleted",
+            entity_type="daily_expense",
+            entity_id=expense_id,
+            before_state=before,
+            after_state={},
+        )
         self._db.commit()
 
     # ------------------------------------------------------------------
@@ -1843,8 +1966,10 @@ class OwnerPortalService:
 
         now = utcnow()
         today = now.date()
-        week_start = now - timedelta(days=7)
-        month_start = now - timedelta(days=30)
+        week_start_date = today - timedelta(days=6)
+        month_start_date = today - timedelta(days=29)
+        week_start = datetime.combine(week_start_date, time.min, tzinfo=timezone.utc)
+        month_start = datetime.combine(month_start_date, time.min, tzinfo=timezone.utc)
         series_start_date = today - timedelta(days=13)
 
         if not mess_ids:

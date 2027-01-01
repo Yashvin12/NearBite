@@ -37,6 +37,68 @@ function DiffBlock({
   );
 }
 
+interface StructuredDraft {
+  original_price?: string;
+  is_available?: boolean;
+  is_open?: boolean;
+  code?: string;
+  discount_type?: "flat" | "percent";
+  discount_value?: string;
+  min_order_value?: string;
+  expiry_days?: string;
+  rawJson: string;
+  useRawJson: boolean;
+}
+
+function buildInitialDraft(proposal: ProposalRecord): StructuredDraft {
+  const p = proposal.payload_json;
+  return {
+    original_price: p.original_price !== undefined ? String(p.original_price) : "",
+    is_available: typeof p.is_available === "boolean" ? p.is_available : true,
+    is_open: typeof p.is_open === "boolean" ? p.is_open : false,
+    code: typeof p.code === "string" ? p.code : "",
+    discount_type: p.discount_type === "percent" ? "percent" : "flat",
+    discount_value: p.discount_value !== undefined ? String(p.discount_value) : "",
+    min_order_value: p.min_order_value !== undefined ? String(p.min_order_value) : "0",
+    expiry_days: p.expiry_days !== undefined ? String(p.expiry_days) : "7",
+    rawJson: JSON.stringify(p, null, 2),
+    useRawJson: !["set_thali_price", "set_thali_availability", "set_mess_closure", "create_coupon"].includes(
+      proposal.detected_action,
+    ),
+  };
+}
+
+function buildEditedPayload(
+  proposal: ProposalRecord,
+  draft: StructuredDraft,
+): Record<string, unknown> {
+  if (draft.useRawJson) {
+    const parsed: unknown = JSON.parse(draft.rawJson);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("Edited payload must be a JSON object");
+    }
+    return parsed as Record<string, unknown>;
+  }
+  switch (proposal.detected_action) {
+    case "set_thali_price":
+      return { original_price: Number(draft.original_price) };
+    case "set_thali_availability":
+      return { is_available: Boolean(draft.is_available) };
+    case "set_mess_closure":
+      return { is_open: Boolean(draft.is_open) };
+    case "create_coupon":
+      return {
+        code: (draft.code ?? "").trim().toUpperCase(),
+        discount_type: draft.discount_type ?? "flat",
+        discount_value: Number(draft.discount_value),
+        min_order_value: Number(draft.min_order_value || 0),
+        expiry_days: Number(draft.expiry_days || 7),
+      };
+    default:
+      return proposal.payload_json;
+  }
+}
+
 export function OwnerProposalsPanel({
   token,
   proposals,
@@ -48,7 +110,7 @@ export function OwnerProposalsPanel({
 }) {
   const [filter, setFilter] = useState<"all" | ProposalStatus>("pending");
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [editDraft, setEditDraft] = useState("");
+  const [draft, setDraft] = useState<StructuredDraft | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -60,17 +122,11 @@ export function OwnerProposalsPanel({
     setBusyId(proposal.id);
     setError(null);
     try {
-      let editedPayload: Record<string, unknown> | undefined;
-      if (withEdits) {
-        const parsed: unknown = JSON.parse(editDraft);
-        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-          throw new Error("Edited payload must be a JSON object");
-        }
-        editedPayload = parsed as Record<string, unknown>;
-      }
+      const editedPayload =
+        withEdits && draft ? buildEditedPayload(proposal, draft) : undefined;
       const res = await approveOwnerProposal(token, proposal.id, editedPayload);
       setEditingId(null);
-      setEditDraft("");
+      setDraft(null);
       await onChanged(
         `Proposal #${proposal.id} approved and recorded in Audit Log #${res.audit_log.id}` +
           (res.notifications_sent > 0
@@ -90,6 +146,7 @@ export function OwnerProposalsPanel({
     try {
       await rejectOwnerProposal(token, proposal.id, "Rejected by Mess Owner");
       setEditingId(null);
+      setDraft(null);
       await onChanged(`Proposal #${proposal.id} rejected with no live changes.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Rejection failed");
@@ -150,7 +207,7 @@ export function OwnerProposalsPanel({
       ) : (
         <div className="space-y-3">
           {visible.map((proposal) => {
-            const isEditing = editingId === proposal.id;
+            const isEditing = editingId === proposal.id && draft !== null;
             const isBusy = busyId === proposal.id;
             return (
               <article
@@ -209,21 +266,154 @@ export function OwnerProposalsPanel({
                   <DiffBlock title="Proposed After State" data={proposal.after_state_json} tone="after" />
                 </div>
 
-                {isEditing && (
-                  <div className="mt-3 space-y-2">
-                    <label
-                      htmlFor={`edit-proposal-${proposal.id}`}
-                      className="block text-xs font-bold text-ink-display"
-                    >
-                      Edit payload JSON before approving
-                    </label>
-                    <textarea
-                      id={`edit-proposal-${proposal.id}`}
-                      rows={5}
-                      value={editDraft}
-                      onChange={(e) => setEditDraft(e.target.value)}
-                      className="w-full rounded-xl border border-border-strong bg-canvas p-3 font-mono text-xs text-ink focus:border-terracotta focus:outline-none"
-                    />
+                {isEditing && draft && (
+                  <div className="mt-3 space-y-2.5 rounded-xl border border-border-strong bg-canvas p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-ink-display">
+                        Edit fields before approving
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraft((prev) =>
+                            prev ? { ...prev, useRawJson: !prev.useRawJson } : prev,
+                          )
+                        }
+                        className="text-[11px] font-semibold text-terracotta underline"
+                      >
+                        {draft.useRawJson ? "Use form fields" : "Edit raw JSON"}
+                      </button>
+                    </div>
+
+                    {draft.useRawJson ? (
+                      <textarea
+                        aria-label={`Raw JSON payload for proposal ${proposal.id}`}
+                        rows={5}
+                        value={draft.rawJson}
+                        onChange={(e) =>
+                          setDraft((prev) => (prev ? { ...prev, rawJson: e.target.value } : prev))
+                        }
+                        className="w-full rounded-xl border border-border-strong bg-surface p-3 font-mono text-xs text-ink focus:border-terracotta focus:outline-none"
+                      />
+                    ) : proposal.detected_action === "set_thali_price" ? (
+                      <div className="flex items-center gap-2">
+                        <label
+                          htmlFor={`edit-price-${proposal.id}`}
+                          className="text-xs font-medium text-ink-muted"
+                        >
+                          New price (₹)
+                        </label>
+                        <input
+                          id={`edit-price-${proposal.id}`}
+                          type="number"
+                          min={1}
+                          value={draft.original_price ?? ""}
+                          onChange={(e) =>
+                            setDraft((prev) =>
+                              prev ? { ...prev, original_price: e.target.value } : prev,
+                            )
+                          }
+                          className="w-32 rounded-lg border border-border-strong bg-surface px-3 py-1.5 text-xs text-ink tabular-nums"
+                        />
+                      </div>
+                    ) : proposal.detected_action === "set_thali_availability" ? (
+                      <label className="inline-flex items-center gap-2 text-xs font-medium text-ink">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(draft.is_available)}
+                          onChange={(e) =>
+                            setDraft((prev) =>
+                              prev ? { ...prev, is_available: e.target.checked } : prev,
+                            )
+                          }
+                        />
+                        Mark thali available
+                      </label>
+                    ) : proposal.detected_action === "set_mess_closure" ? (
+                      <label className="inline-flex items-center gap-2 text-xs font-medium text-ink">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(draft.is_open)}
+                          onChange={(e) =>
+                            setDraft((prev) =>
+                              prev ? { ...prev, is_open: e.target.checked } : prev,
+                            )
+                          }
+                        />
+                        Mess open for orders
+                      </label>
+                    ) : (
+                      <div className="grid gap-2 sm:grid-cols-5">
+                        <input
+                          type="text"
+                          aria-label="Coupon code"
+                          value={draft.code ?? ""}
+                          onChange={(e) =>
+                            setDraft((prev) => (prev ? { ...prev, code: e.target.value } : prev))
+                          }
+                          placeholder="CODE"
+                          className="rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 font-mono text-xs uppercase text-ink"
+                        />
+                        <select
+                          aria-label="Discount type"
+                          value={draft.discount_type ?? "flat"}
+                          onChange={(e) =>
+                            setDraft((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    discount_type: e.target.value === "percent" ? "percent" : "flat",
+                                  }
+                                : prev,
+                            )
+                          }
+                          className="rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-ink"
+                        >
+                          <option value="flat">Flat ₹</option>
+                          <option value="percent">Percent %</option>
+                        </select>
+                        <input
+                          type="number"
+                          aria-label="Discount value"
+                          min={1}
+                          value={draft.discount_value ?? ""}
+                          onChange={(e) =>
+                            setDraft((prev) =>
+                              prev ? { ...prev, discount_value: e.target.value } : prev,
+                            )
+                          }
+                          placeholder="Value"
+                          className="rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-ink tabular-nums"
+                        />
+                        <input
+                          type="number"
+                          aria-label="Minimum order value"
+                          min={0}
+                          value={draft.min_order_value ?? "0"}
+                          onChange={(e) =>
+                            setDraft((prev) =>
+                              prev ? { ...prev, min_order_value: e.target.value } : prev,
+                            )
+                          }
+                          placeholder="Min ₹"
+                          className="rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-ink tabular-nums"
+                        />
+                        <input
+                          type="number"
+                          aria-label="Expiry days"
+                          min={1}
+                          max={365}
+                          value={draft.expiry_days ?? "7"}
+                          onChange={(e) =>
+                            setDraft((prev) =>
+                              prev ? { ...prev, expiry_days: e.target.value } : prev,
+                            )
+                          }
+                          placeholder="Days"
+                          className="rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-ink tabular-nums"
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -244,7 +434,7 @@ export function OwnerProposalsPanel({
                           type="button"
                           onClick={() => {
                             setEditingId(null);
-                            setEditDraft("");
+                            setDraft(null);
                           }}
                           className="rounded-full border border-border-strong px-4 py-2 text-xs font-semibold text-ink-muted hover:text-ink"
                         >
@@ -267,7 +457,7 @@ export function OwnerProposalsPanel({
                           disabled={isBusy}
                           onClick={() => {
                             setEditingId(proposal.id);
-                            setEditDraft(JSON.stringify(proposal.payload_json, null, 2));
+                            setDraft(buildInitialDraft(proposal));
                           }}
                           className="inline-flex items-center gap-1.5 rounded-full border border-terracotta-border bg-terracotta-soft px-4 py-2 text-xs font-bold text-terracotta hover:opacity-90 disabled:opacity-50"
                         >

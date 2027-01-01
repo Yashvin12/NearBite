@@ -21,6 +21,13 @@ def test_settings(tmp_path: Path) -> Settings:
         jwt_expire_minutes=30,
         otp_expire_minutes=10,
         otp_max_attempts=3,
+        groq_api_key=None,
+        whisper_provider=None,
+        whisper_api_key=None,
+        whisper_api_url=None,
+        ocr_provider=None,
+        ocr_api_key=None,
+        ocr_api_url=None,
     )
 
 

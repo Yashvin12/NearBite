@@ -55,10 +55,12 @@ export function OwnerOperationsPanel({
   // Expense form
   const [expCategory, setExpCategory] = useState("Vegetables");
   const [expAmount, setExpAmount] = useState("");
+  const [expDate, setExpDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [expNote, setExpNote] = useState("");
 
   // Complaint responses
   const [responseDrafts, setResponseDrafts] = useState<Record<number, string>>({});
+  const [statusDrafts, setStatusDrafts] = useState<Record<number, OwnerComplaintStatus>>({});
 
   async function runAction(fn: () => Promise<void>) {
     setError(null);
@@ -94,7 +96,7 @@ export function OwnerOperationsPanel({
         </div>
 
         <form
-          className="mt-3 grid gap-2 sm:grid-cols-5"
+          className="mt-3 grid gap-2 sm:grid-cols-6"
           onSubmit={(e) => {
             e.preventDefault();
             if (!invName.trim() || !invQty) return;
@@ -129,6 +131,17 @@ export function OwnerOperationsPanel({
             placeholder="Qty"
             className="rounded-xl border border-border-strong bg-canvas px-3 py-2 text-xs text-ink tabular-nums"
           />
+          <select
+            aria-label="Inventory unit"
+            value={invUnit}
+            onChange={(e) => setInvUnit(e.target.value)}
+            className="rounded-xl border border-border-strong bg-canvas px-3 py-2 text-xs text-ink"
+          >
+            <option value="kg">kg</option>
+            <option value="g">g</option>
+            <option value="L">L</option>
+            <option value="pcs">pcs</option>
+          </select>
           <input
             type="number"
             aria-label="Reorder threshold"
@@ -212,7 +225,7 @@ export function OwnerOperationsPanel({
         </div>
 
         <form
-          className="mt-3 grid gap-2 sm:grid-cols-5"
+          className="mt-3 grid gap-2 sm:grid-cols-6"
           onSubmit={(e) => {
             e.preventDefault();
             if (!expAmount || Number(expAmount) <= 0) return;
@@ -220,6 +233,7 @@ export function OwnerOperationsPanel({
               await createOwnerExpense(token, messId, {
                 category: expCategory,
                 amount: Number(expAmount),
+                expense_date: expDate || undefined,
                 note: expNote.trim() || undefined,
               });
               setExpAmount("");
@@ -249,6 +263,13 @@ export function OwnerOperationsPanel({
             onChange={(e) => setExpAmount(e.target.value)}
             placeholder="Amount ₹"
             className="rounded-xl border border-border-strong bg-canvas px-3 py-2 text-xs text-ink tabular-nums"
+          />
+          <input
+            type="date"
+            aria-label="Expense date"
+            value={expDate}
+            onChange={(e) => setExpDate(e.target.value)}
+            className="rounded-xl border border-border-strong bg-canvas px-3 py-2 text-xs text-ink"
           />
           <input
             type="text"
@@ -408,21 +429,39 @@ export function OwnerOperationsPanel({
                     placeholder="Write your response to the customer..."
                     className="flex-1 rounded-lg border border-border-strong bg-surface px-3 py-1.5 text-xs text-ink"
                   />
+                  <select
+                    aria-label={`Status for complaint ${c.id}`}
+                    value={statusDrafts[c.id] ?? "resolved"}
+                    onChange={(e) =>
+                      setStatusDrafts((prev) => ({
+                        ...prev,
+                        [c.id]: e.target.value as OwnerComplaintStatus,
+                      }))
+                    }
+                    className="rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-ink"
+                  >
+                    <option value="investigating">Investigating</option>
+                    <option value="resolved">Resolved</option>
+                    <option value="dismissed">Dismissed</option>
+                  </select>
                   <button
                     type="button"
                     onClick={() => {
                       if (!draft.trim()) return;
+                      const chosenStatus = statusDrafts[c.id] ?? "resolved";
                       void runAction(async () => {
                         await respondOwnerComplaint(token, c.id, {
                           owner_response: draft.trim(),
-                          status: "resolved" as OwnerComplaintStatus,
+                          status: chosenStatus,
                         });
-                        await onChanged(`Responded to complaint #${c.id} and notified customer.`);
+                        await onChanged(
+                          `Responded to complaint #${c.id} (${chosenStatus}) and notified customer.`,
+                        );
                       });
                     }}
                     className="rounded-full bg-veg px-3.5 py-1.5 text-xs font-bold text-white hover:opacity-90"
                   >
-                    Reply & Resolve
+                    Send Reply
                   </button>
                 </div>
               </article>

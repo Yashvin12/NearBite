@@ -181,7 +181,7 @@ def _match_thali_from_context(
     if not candidates:
         if len(thalis) == 1:
             return thalis[0], ["inferred_only_thali"]
-        return thalis[0], ["ambiguous_thali_match"]
+        return None, ["no_matching_thali"]
 
     candidates.sort(key=lambda item: item[0], reverse=True)
     top_score, best = candidates[0]
@@ -386,7 +386,7 @@ class LocalMultilingualIntentExtractor:
                 flags=re.IGNORECASE,
             )
             code: str | None = None
-            if code_match and code_match.group(1).lower() not in {"for", "off", "flat", "save", "with", "min", "max", "तैयार", "तयार"}:
+            if code_match and code_match.group(1).lower() not in {"for", "off", "flat", "save", "with", "min", "max"}:
                 code = code_match.group(1).upper()
             else:
                 # Look for an explicit uppercase alphanumeric token with digits or length >= 4
@@ -465,10 +465,8 @@ class LocalMultilingualIntentExtractor:
             "खत्म",
         )
         available_words = (
-            "mark available",
+            "available",
             "back in stock",
-            "available again",
-            "is available",
             "chalu",
             "suru",
             "उपलब्ध आहे",

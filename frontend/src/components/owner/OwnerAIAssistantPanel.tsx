@@ -43,59 +43,57 @@ export function OwnerAIAssistantPanel({
   const voiceInputRef = useRef<HTMLInputElement | null>(null);
   const ocrInputRef = useRef<HTMLInputElement | null>(null);
 
-  async function runTextCommand(commandText: string) {
-    const trimmed = commandText.trim();
-    if (!trimmed) return;
+  async function executeCommand(
+    task: () => Promise<AICommandResponse>,
+    fallbackMessage: string,
+    after?: () => void,
+  ) {
     setIsSending(true);
     setError(null);
     try {
-      const result = await submitOwnerAIText(token, { mess_id: messId, text: trimmed });
+      const result = await task();
       setLastResult(result);
-      setText("");
+      after?.();
       if (result.proposal) {
         onProposalCreated(result);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not process AI command");
+      setError(err instanceof Error ? err.message : fallbackMessage);
     } finally {
       setIsSending(false);
     }
+  }
+
+  async function runTextCommand(commandText: string) {
+    const trimmed = commandText.trim();
+    if (!trimmed) return;
+    await executeCommand(
+      () => submitOwnerAIText(token, { mess_id: messId, text: trimmed }),
+      "Could not process AI command",
+      () => setText(""),
+    );
   }
 
   async function handleVoiceUpload(file: File | undefined) {
     if (!file) return;
-    setIsSending(true);
-    setError(null);
-    try {
-      const result = await submitOwnerAIVoice(token, messId, file);
-      setLastResult(result);
-      if (result.proposal) {
-        onProposalCreated(result);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Voice upload failed");
-    } finally {
-      setIsSending(false);
-      if (voiceInputRef.current) voiceInputRef.current.value = "";
-    }
+    await executeCommand(
+      () => submitOwnerAIVoice(token, messId, file),
+      "Voice upload failed",
+      () => {
+        if (voiceInputRef.current) voiceInputRef.current.value = "";
+      },
+    );
   }
 
   async function handleOcrUpload(file: File | undefined) {
     if (!file) return;
-    setIsSending(true);
-    setError(null);
-    try {
-      const result = await submitOwnerAIOCR(token, messId, file);
-      setLastResult(result);
-      if (result.proposal) {
-        onProposalCreated(result);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Menu scan failed");
-    } finally {
-      setIsSending(false);
-      if (ocrInputRef.current) ocrInputRef.current.value = "";
-    }
+    await executeCommand(
+      () => submitOwnerAIOCR(token, messId, file),
+      "Menu scan failed",
+      () => {
+        if (ocrInputRef.current) ocrInputRef.current.value = "";
+      },
+    );
   }
 
   return (

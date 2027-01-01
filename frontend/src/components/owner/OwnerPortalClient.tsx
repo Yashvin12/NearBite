@@ -71,6 +71,7 @@ export function OwnerPortalClient() {
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [isBootstrapping, setIsBootstrapping] = useState(false);
 
   const loadMessWorkspace = useCallback(
     async (authToken: string, messId: number) => {
@@ -118,6 +119,7 @@ export function OwnerPortalClient() {
     async (message?: string) => {
       if (!token || !user || user.role !== "owner") return;
       setError(null);
+      setIsBootstrapping(true);
       try {
         const owned = await fetchOwnerMesses(token);
         setMesses(owned);
@@ -134,6 +136,8 @@ export function OwnerPortalClient() {
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load owner portal");
+      } finally {
+        setIsBootstrapping(false);
       }
     },
     [loadMessWorkspace, selectedMessId, token, user],
@@ -223,7 +227,10 @@ export function OwnerPortalClient() {
             onChange={(e) => {
               const id = Number(e.target.value);
               setSelectedMessId(id);
-              void loadMessWorkspace(token, id);
+              setError(null);
+              void loadMessWorkspace(token, id).catch((err: unknown) => {
+                setError(err instanceof Error ? err.message : "Failed to load selected mess");
+              });
             }}
             className="rounded-full border border-border-strong bg-surface px-4 py-1.5 text-xs font-semibold text-ink"
           >
@@ -256,7 +263,12 @@ export function OwnerPortalClient() {
         </div>
       )}
 
-      {!activeMess ? (
+      {isBootstrapping && !activeMess ? (
+        <div className="space-y-4">
+          <div className="h-44 animate-pulse rounded-2xl border border-border bg-surface" />
+          <div className="h-64 animate-pulse rounded-2xl border border-border bg-surface" />
+        </div>
+      ) : !activeMess ? (
         <div className="rounded-2xl border border-border bg-surface p-8 text-center text-sm text-ink-muted">
           No messes are currently assigned to your owner account.
         </div>

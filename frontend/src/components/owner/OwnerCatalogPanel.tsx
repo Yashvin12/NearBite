@@ -55,6 +55,7 @@ export function OwnerCatalogPanel({
   const [couponType, setCouponType] = useState<DiscountType>("flat");
   const [couponValue, setCouponValue] = useState("15");
   const [couponMin, setCouponMin] = useState("70");
+  const [couponCap, setCouponCap] = useState("");
 
   async function runAction(fn: () => Promise<void>) {
     setError(null);
@@ -213,7 +214,15 @@ export function OwnerCatalogPanel({
             value={itemName}
             onChange={(e) => setItemName(e.target.value)}
             placeholder="Item name (e.g. Dal Tadka)"
-            className="rounded-xl border border-border-strong bg-canvas px-3 py-2 text-xs text-ink sm:col-span-2"
+            className="rounded-xl border border-border-strong bg-canvas px-3 py-2 text-xs text-ink"
+          />
+          <input
+            type="text"
+            aria-label="Menu item quantity note"
+            value={itemQty}
+            onChange={(e) => setItemQty(e.target.value)}
+            placeholder="Qty note (e.g. 1 bowl)"
+            className="rounded-xl border border-border-strong bg-canvas px-3 py-2 text-xs text-ink"
           />
           <select
             aria-label="Dietary preference"
@@ -301,9 +310,11 @@ export function OwnerCatalogPanel({
                 discount_type: couponType,
                 discount_value: Number(couponValue),
                 min_order_value: Number(couponMin || 0),
+                max_discount_cap: couponCap ? Number(couponCap) : undefined,
               });
               setCouponCode("");
               setCouponTitle("");
+              setCouponCap("");
               await onChanged("Coupon created and customers notified.");
             });
           }}
@@ -322,7 +333,7 @@ export function OwnerCatalogPanel({
             value={couponTitle}
             onChange={(e) => setCouponTitle(e.target.value)}
             placeholder="Title (e.g. Flat ₹15 off)"
-            className="rounded-xl border border-border-strong bg-canvas px-3 py-2 text-xs text-ink sm:col-span-2"
+            className="rounded-xl border border-border-strong bg-canvas px-3 py-2 text-xs text-ink"
           />
           <select
             aria-label="Discount type"
@@ -342,12 +353,32 @@ export function OwnerCatalogPanel({
             placeholder="Value"
             className="rounded-xl border border-border-strong bg-canvas px-3 py-2 text-xs text-ink tabular-nums"
           />
-          <button
-            type="submit"
-            className="rounded-xl bg-terracotta px-3 py-2 text-xs font-bold text-white hover:bg-terracotta-dark"
-          >
-            Create
-          </button>
+          <input
+            type="number"
+            aria-label="Minimum order value"
+            min={0}
+            value={couponMin}
+            onChange={(e) => setCouponMin(e.target.value)}
+            placeholder="Min ₹"
+            className="rounded-xl border border-border-strong bg-canvas px-3 py-2 text-xs text-ink tabular-nums"
+          />
+          <div className="flex gap-1.5">
+            <input
+              type="number"
+              aria-label="Maximum discount cap"
+              min={1}
+              value={couponCap}
+              onChange={(e) => setCouponCap(e.target.value)}
+              placeholder="Cap ₹"
+              className="w-20 rounded-xl border border-border-strong bg-canvas px-2.5 py-2 text-xs text-ink tabular-nums"
+            />
+            <button
+              type="submit"
+              className="flex-1 rounded-xl bg-terracotta px-3 py-2 text-xs font-bold text-white hover:bg-terracotta-dark"
+            >
+              Create
+            </button>
+          </div>
         </form>
 
         <div className="mt-3 divide-y divide-border">

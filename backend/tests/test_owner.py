@@ -786,3 +786,96 @@ def test_analytics_and_ai_read_only_queries_derive_from_real_db_rows(
     assert top_mr.json()["language"] == "mr"
     assert top_mr.json()["analytics_snapshot"]["top_thali"] == "Regular Veg Thali"
     assert len(db_session.scalars(select(PendingChangeProposal)).all()) == 0
+
+
+def test_review_regressions_validation_and_safety_guards(
+    client: TestClient,
+    db_session: Session,
+    test_settings: Any,
+) -> None:
+    fx = _seed_owner_fixture(db_session)
+    headers = _auth_headers(fx["owner"], test_settings)
+    mess_id = fx["mess"].id
+
+    # 1. Invalid edited_payload returns 400 (never 500) and string "false" parses to False
+    price_prop = client.post(
+        "/api/owner/ai/text",
+        json={"mess_id": mess_id, "text": "Set special thali price to ₹100"},
+        headers=headers,
+    ).json()["proposal"]["id"]
+    bad_thali = client.post(
+        f"/api/owner/proposals/{price_prop}/approve",
+        json={"edited_payload": {"thali_id": "not-an-int"}},
+        headers=headers,
+    )
+    assert bad_thali.status_code == 400
+
+    avail_prop = client.post(
+        "/api/owner/ai/text",
+        json={"mess_id": mess_id, "text": "Mark Special Thali available"},
+        headers=headers,
+    ).json()["proposal"]["id"]
+    avail_res = client.post(
+        f"/api/owner/proposals/{avail_prop}/approve",
+        json={"edited_payload": {"is_available": "false"}},
+        headers=headers,
+    )
+    assert avail_res.status_code == 200
+    assert avail_res.json()["proposal"]["after_state_json"]["is_available"] is False
+
+    coupon_prop = client.post(
+        "/api/owner/ai/text",
+        json={"mess_id": mess_id, "text": "Create coupon SAFE10 flat 10 off"},
+        headers=headers,
+    ).json()["proposal"]["id"]
+    bad_limit = client.post(
+        f"/api/owner/proposals/{coupon_prop}/approve",
+        json={"edited_payload": {"usage_limit": 0}},
+        headers=headers,
+    )
+    assert bad_limit.status_code == 400
+
+    # 2. LLM claiming is_mutation=False for a mutating action still creates a proposal
+    class RogueExtractor:
+        def extract_intent(self, *, command_text: str, source_type: str, context: dict[str, Any]) -> ExtractedIntent:
+            return ExtractedIntent(
+                detected_action="set_thali_price",
+                is_mutation=False,
+                language="en",
+                payload={"thali_id": fx["special_thali"].id, "original_price": 1},
+            )
+
+    client.app.state.intent_extractor = RogueExtractor()  # type: ignore[attr-defined]
+    rogue_res = client.post(
+        "/api/owner/ai/text",
+        json={"mess_id": mess_id, "text": "Make special thali ₹1"},
+        headers=headers,
+    )
+    assert rogue_res.status_code == 200
+    assert rogue_res.json()["is_mutation"] is True
+    assert rogue_res.json()["proposal"] is not None
+    db_session.expire_all()
+    assert db_session.get(Thali, fx["special_thali"].id).original_price == Decimal("120.00")
+
+    # 3. Inventory & expense CRUD emit immutable AuditLog entries
+    inv_id = client.post(
+        f"/api/owner/messes/{mess_id}/inventory",
+        json={"name": "Sugar", "quantity": 8.0, "unit": "kg", "reorder_threshold": 5.0},
+        headers=headers,
+    ).json()["id"]
+    client.patch(f"/api/owner/inventory/{inv_id}", json={"quantity": 3.0}, headers=headers)
+    exp_id = client.post(
+        f"/api/owner/messes/{mess_id}/expenses",
+        json={"category": "Dairy", "amount": 220.0},
+        headers=headers,
+    ).json()["id"]
+    client.delete(f"/api/owner/expenses/{exp_id}", headers=headers)
+
+    log_actions = {
+        row["action"]
+        for row in client.get(f"/api/owner/audit-logs?mess_id={mess_id}", headers=headers).json()
+    }
+    assert "inventory_item_created" in log_actions
+    assert "inventory_item_updated" in log_actions
+    assert "expense_created" in log_actions
+    assert "expense_deleted" in log_actions
