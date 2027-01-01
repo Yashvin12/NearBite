@@ -65,30 +65,7 @@ def test_otp_expired_is_rejected(client: TestClient, db_session: Session) -> Non
     assert "expired" in res.json()["detail"].lower()
 
 
-def test_register_requires_verified_otp_and_returns_jwt(client: TestClient) -> None:
-    # Attempting registration before OTP verification fails.
-    unverified = client.post(
-        "/api/auth/register",
-        json={
-            "full_name": "Rohan Patil",
-            "email": "rohan@example.com",
-            "phone": "+919823000001",
-            "password": "StrongPassword123",
-            "role": "customer",
-            "dietary_preference": "veg",
-        },
-    )
-    assert unverified.status_code == 400
-
-    code = _request_otp(client, "rohan@example.com", purpose="register")
-    assert (
-        client.post(
-            "/api/auth/otp/verify",
-            json={"identifier": "rohan@example.com", "purpose": "register", "code": code},
-        ).status_code
-        == 200
-    )
-
+def test_register_succeeds_without_otp_and_returns_jwt(client: TestClient) -> None:
     reg = client.post(
         "/api/auth/register",
         json={
@@ -117,11 +94,6 @@ def test_register_requires_verified_otp_and_returns_jwt(client: TestClient) -> N
 
 
 def test_self_registration_as_admin_is_forbidden(client: TestClient) -> None:
-    code = _request_otp(client, "hacker@example.com", purpose="register")
-    client.post(
-        "/api/auth/otp/verify",
-        json={"identifier": "hacker@example.com", "purpose": "register", "code": code},
-    )
     res = client.post(
         "/api/auth/register",
         json={
@@ -136,11 +108,6 @@ def test_self_registration_as_admin_is_forbidden(client: TestClient) -> None:
 
 
 def test_login_and_duplicate_registration_behavior(client: TestClient) -> None:
-    code = _request_otp(client, "meera@example.com", purpose="register")
-    client.post(
-        "/api/auth/otp/verify",
-        json={"identifier": "meera@example.com", "purpose": "register", "code": code},
-    )
     first = client.post(
         "/api/auth/register",
         json={
@@ -166,7 +133,6 @@ def test_login_and_duplicate_registration_behavior(client: TestClient) -> None:
     assert login_by_phone.status_code == 200
     assert login_by_phone.json()["user"]["role"] == "owner"
 
-    # Second registration using already-consumed OTP fails.
     duplicate = client.post(
         "/api/auth/register",
         json={
@@ -177,7 +143,7 @@ def test_login_and_duplicate_registration_behavior(client: TestClient) -> None:
             "role": "owner",
         },
     )
-    assert duplicate.status_code == 400
+    assert duplicate.status_code == 409
 
 
 def test_me_endpoint_rejects_missing_and_invalid_tokens(client: TestClient) -> None:

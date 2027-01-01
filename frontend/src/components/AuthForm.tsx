@@ -2,9 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { CheckCircle, Key } from "@phosphor-icons/react";
 import { useAuth } from "@/components/AuthProvider";
-import { isPreviewMode, requestOtp, verifyOtp } from "@/lib/api";
+import { isPreviewMode } from "@/lib/api";
 import type { UserRole } from "@/types/auth";
 
 type Mode = "login" | "register";
@@ -27,38 +26,8 @@ export function AuthForm() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [role, setRole] = useState<"customer" | "owner">("customer");
-  const [otpCode, setOtpCode] = useState("");
-  const [debugOtp, setDebugOtp] = useState<string | null>(null);
-  const [otpVerified, setOtpVerified] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  async function handleSendOtp() {
-    setError(null);
-    setBusy(true);
-    try {
-      const res = await requestOtp(email, "register");
-      setDebugOtp(res.debug_otp ?? null);
-      setOtpVerified(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not request OTP");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleVerifyOtp() {
-    setError(null);
-    setBusy(true);
-    try {
-      const ok = await verifyOtp(email, otpCode, "register");
-      setOtpVerified(ok);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not verify OTP");
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -163,66 +132,15 @@ export function AuthForm() {
               <label htmlFor="reg-email" className="block text-xs font-semibold text-ink">
                 Email
               </label>
-              <div className="mt-1 flex gap-2">
-                <input
-                  id="reg-email"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setOtpVerified(false);
-                  }}
-                  className="w-full rounded-xl border border-border bg-canvas px-3 py-2.5 text-sm text-ink focus:border-terracotta focus:outline-none"
-                />
-                <button
-                  type="button"
-                  disabled={busy || preview || !email}
-                  onClick={() => void handleSendOtp()}
-                  className="shrink-0 rounded-xl border border-terracotta-border bg-terracotta-soft px-3 text-xs font-bold text-terracotta disabled:opacity-50"
-                >
-                  Send OTP
-                </button>
-              </div>
+              <input
+                id="reg-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-border bg-canvas px-3 py-2.5 text-sm text-ink focus:border-terracotta focus:outline-none"
+              />
             </div>
-            <div className="flex gap-2">
-              <div className="flex-1">
-                <label htmlFor="reg-otp" className="sr-only">
-                  OTP Code
-                </label>
-                <input
-                  id="reg-otp"
-                  type="text"
-                  value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value)}
-                  placeholder="6-digit OTP"
-                  className="w-full rounded-xl border border-border bg-canvas px-3 py-2 text-sm font-mono text-ink focus:border-terracotta focus:outline-none"
-                />
-              </div>
-              <button
-                type="button"
-                disabled={busy || preview || !otpCode || !email}
-                onClick={() => void handleVerifyOtp()}
-                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-border bg-surface px-3 text-xs font-bold text-ink disabled:opacity-50"
-              >
-                {otpVerified ? (
-                  <>
-                    <CheckCircle size={15} weight="fill" className="text-veg" aria-hidden="true" />
-                    Verified
-                  </>
-                ) : (
-                  <>
-                    <Key size={15} aria-hidden="true" />
-                    Verify
-                  </>
-                )}
-              </button>
-            </div>
-            {debugOtp && (
-              <p className="rounded-xl bg-surface-warm px-3 py-1.5 text-[11px] font-mono text-ink-display">
-                Dev OTP: <strong>{debugOtp}</strong>
-              </p>
-            )}
             <div>
               <label htmlFor="reg-phone" className="block text-xs font-semibold text-ink">
                 Phone
@@ -276,7 +194,7 @@ export function AuthForm() {
 
         <button
           type="submit"
-          disabled={busy || preview || (mode === "register" && !otpVerified)}
+          disabled={busy || preview}
           className="w-full rounded-full bg-terracotta py-3 text-sm font-bold text-white shadow-cta transition-colors hover:bg-terracotta-dark disabled:opacity-50"
         >
           {busy ? "Please wait..." : mode === "login" ? "Sign in" : "Create account"}

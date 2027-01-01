@@ -119,25 +119,6 @@ class AuthService:
         norm_email = normalize_identifier(email)
         norm_phone = normalize_identifier(phone)
 
-        otp_record = self._db.scalar(
-            select(OtpVerification)
-            .where(
-                or_(
-                    OtpVerification.identifier == norm_email,
-                    OtpVerification.identifier == norm_phone,
-                ),
-                OtpVerification.purpose == OtpPurpose.REGISTER,
-                OtpVerification.verified_at.is_not(None),
-                OtpVerification.consumed_at.is_(None),
-            )
-            .order_by(OtpVerification.verified_at.desc(), OtpVerification.id.desc())
-        )
-        if otp_record is None:
-            raise AuthError(400, "OTP verification is required before registration")
-
-        if as_utc(otp_record.expires_at) < utcnow():
-            raise AuthError(400, "Verified OTP has expired; please verify again")
-
         existing = self._db.scalar(
             select(User).where(or_(User.email == norm_email, User.phone == norm_phone))
         )
@@ -154,7 +135,6 @@ class AuthService:
             is_verified=True,
             is_active=True,
         )
-        otp_record.consumed_at = utcnow()
         self._db.add(user)
         self._db.commit()
         self._db.refresh(user)
