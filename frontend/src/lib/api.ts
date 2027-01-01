@@ -35,6 +35,29 @@ import type {
   RankedMess,
   WeeklyMenuEntry,
 } from "@/types/nearbite";
+import type {
+  AICommandResponse,
+  AuditLogRecord,
+  DailyExpenseListResult,
+  DailyExpenseRecord,
+  DietaryPref,
+  DiscountType,
+  InventoryItemRecord,
+  InventoryListResult,
+  OwnerAnalytics,
+  OwnerComplaintRecord,
+  OwnerComplaintStatus,
+  OwnerCoupon,
+  OwnerMenuItem,
+  OwnerMess,
+  OwnerOrderRecord,
+  OwnerSubscriptionRecord,
+  OwnerThali,
+  ProposalApproveResult,
+  ProposalRecord,
+  ProposalRejectResult,
+  ProposalStatus,
+} from "@/types/owner";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL;
 
@@ -834,5 +857,462 @@ export function fetchComplaints(token: string): Promise<ComplaintRecord[]> {
     "/api/complaints",
     { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
     "Could not load complaints",
+  );
+}
+
+// ----------------------------------------------------------------------
+// Mess Owner Portal & AI Command Assistant (#5)
+// ----------------------------------------------------------------------
+
+export function fetchOwnerMesses(token: string): Promise<OwnerMess[]> {
+  return apiRequest<OwnerMess[]>(
+    "/api/owner/messes",
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load managed messes",
+  );
+}
+
+export function submitOwnerAIText(
+  token: string,
+  input: { mess_id: number; text: string },
+): Promise<AICommandResponse> {
+  return apiRequest<AICommandResponse>(
+    "/api/owner/ai/text",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(input),
+    },
+    "AI command failed",
+  );
+}
+
+export function submitOwnerAIVoice(
+  token: string,
+  messId: number,
+  file: File,
+): Promise<AICommandResponse> {
+  const form = new FormData();
+  form.append("mess_id", String(messId));
+  form.append("file", file);
+  return apiRequest<AICommandResponse>(
+    "/api/owner/ai/voice",
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+    },
+    "Voice command upload failed",
+  );
+}
+
+export function submitOwnerAIOCR(
+  token: string,
+  messId: number,
+  file: File,
+): Promise<AICommandResponse> {
+  const form = new FormData();
+  form.append("mess_id", String(messId));
+  form.append("file", file);
+  return apiRequest<AICommandResponse>(
+    "/api/owner/ai/ocr",
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+    },
+    "Menu OCR upload failed",
+  );
+}
+
+export function fetchOwnerProposals(
+  token: string,
+  params?: { messId?: number; status?: ProposalStatus },
+): Promise<ProposalRecord[]> {
+  const qs = new URLSearchParams();
+  if (params?.messId !== undefined) qs.set("mess_id", String(params.messId));
+  if (params?.status) qs.set("status", params.status);
+  const query = qs.toString() ? `?${qs.toString()}` : "";
+  return apiRequest<ProposalRecord[]>(
+    `/api/owner/proposals${query}`,
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load change proposals",
+  );
+}
+
+export function approveOwnerProposal(
+  token: string,
+  proposalId: number,
+  editedPayload?: Record<string, unknown>,
+): Promise<ProposalApproveResult> {
+  return apiRequest<ProposalApproveResult>(
+    `/api/owner/proposals/${proposalId}/approve`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(editedPayload ? { edited_payload: editedPayload } : {}),
+    },
+    "Could not approve proposal",
+  );
+}
+
+export function rejectOwnerProposal(
+  token: string,
+  proposalId: number,
+  reason?: string,
+): Promise<ProposalRejectResult> {
+  return apiRequest<ProposalRejectResult>(
+    `/api/owner/proposals/${proposalId}/reject`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(reason ? { reason } : {}),
+    },
+    "Could not reject proposal",
+  );
+}
+
+export function updateOwnerMessClosure(
+  token: string,
+  messId: number,
+  input: { is_open: boolean; reason?: string },
+): Promise<{ mess_id: number; name: string; is_open: boolean; reason: string | null }> {
+  return apiRequest(
+    `/api/owner/messes/${messId}/closure`,
+    {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(input),
+    },
+    "Could not update mess status",
+  );
+}
+
+export function fetchOwnerMenuItems(token: string, messId: number): Promise<OwnerMenuItem[]> {
+  return apiRequest<OwnerMenuItem[]>(
+    `/api/owner/messes/${messId}/menu-items`,
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load menu items",
+  );
+}
+
+export function createOwnerMenuItem(
+  token: string,
+  messId: number,
+  input: { name: string; dietary_preference: DietaryPref; quantity_note?: string; is_available?: boolean },
+): Promise<OwnerMenuItem> {
+  return apiRequest<OwnerMenuItem>(
+    `/api/owner/messes/${messId}/menu-items`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(input),
+    },
+    "Could not add menu item",
+  );
+}
+
+export function updateOwnerMenuItem(
+  token: string,
+  itemId: number,
+  input: Partial<{ name: string; dietary_preference: DietaryPref; quantity_note: string; is_available: boolean }>,
+): Promise<OwnerMenuItem> {
+  return apiRequest<OwnerMenuItem>(
+    `/api/owner/menu-items/${itemId}`,
+    {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(input),
+    },
+    "Could not update menu item",
+  );
+}
+
+export function deleteOwnerMenuItem(token: string, itemId: number): Promise<void> {
+  return apiRequest<void>(
+    `/api/owner/menu-items/${itemId}`,
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    },
+    "Could not delete menu item",
+  );
+}
+
+export function fetchOwnerThalis(token: string, messId: number): Promise<OwnerThali[]> {
+  return apiRequest<OwnerThali[]>(
+    `/api/owner/messes/${messId}/thalis`,
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load thalis",
+  );
+}
+
+export function updateOwnerThali(
+  token: string,
+  thaliId: number,
+  input: Partial<{ name: string; original_price: number; is_available: boolean; dietary_preference: DietaryPref }>,
+): Promise<OwnerThali> {
+  return apiRequest<OwnerThali>(
+    `/api/owner/thalis/${thaliId}`,
+    {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(input),
+    },
+    "Could not update thali",
+  );
+}
+
+export function fetchOwnerCoupons(token: string, messId: number): Promise<OwnerCoupon[]> {
+  return apiRequest<OwnerCoupon[]>(
+    `/api/owner/messes/${messId}/coupons`,
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load coupons",
+  );
+}
+
+export function createOwnerCoupon(
+  token: string,
+  messId: number,
+  input: {
+    code: string;
+    title: string;
+    discount_type: DiscountType;
+    discount_value: number;
+    min_order_value?: number;
+    max_discount_cap?: number;
+    usage_limit?: number;
+    per_customer_limit?: number;
+  },
+): Promise<OwnerCoupon> {
+  return apiRequest<OwnerCoupon>(
+    `/api/owner/messes/${messId}/coupons`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(input),
+    },
+    "Could not create coupon",
+  );
+}
+
+export function updateOwnerCoupon(
+  token: string,
+  couponId: number,
+  input: Partial<{ title: string; is_active: boolean; usage_limit: number }>,
+): Promise<OwnerCoupon> {
+  return apiRequest<OwnerCoupon>(
+    `/api/owner/coupons/${couponId}`,
+    {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(input),
+    },
+    "Could not update coupon",
+  );
+}
+
+export function fetchOwnerInventory(token: string, messId: number): Promise<InventoryListResult> {
+  return apiRequest<InventoryListResult>(
+    `/api/owner/messes/${messId}/inventory`,
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load inventory",
+  );
+}
+
+export function createOwnerInventoryItem(
+  token: string,
+  messId: number,
+  input: { name: string; quantity: number; unit: string; reorder_threshold: number },
+): Promise<InventoryItemRecord> {
+  return apiRequest<InventoryItemRecord>(
+    `/api/owner/messes/${messId}/inventory`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(input),
+    },
+    "Could not add inventory item",
+  );
+}
+
+export function updateOwnerInventoryItem(
+  token: string,
+  itemId: number,
+  input: Partial<{ quantity: number; reorder_threshold: number }>,
+): Promise<InventoryItemRecord> {
+  return apiRequest<InventoryItemRecord>(
+    `/api/owner/inventory/${itemId}`,
+    {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(input),
+    },
+    "Could not update inventory item",
+  );
+}
+
+export function deleteOwnerInventoryItem(token: string, itemId: number): Promise<void> {
+  return apiRequest<void>(
+    `/api/owner/inventory/${itemId}`,
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    },
+    "Could not delete inventory item",
+  );
+}
+
+export function fetchOwnerExpenses(
+  token: string,
+  messId: number,
+  days = 30,
+): Promise<DailyExpenseListResult> {
+  return apiRequest<DailyExpenseListResult>(
+    `/api/owner/messes/${messId}/expenses?days=${days}`,
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load daily expenses",
+  );
+}
+
+export function createOwnerExpense(
+  token: string,
+  messId: number,
+  input: { category: string; amount: number; expense_date?: string; note?: string },
+): Promise<DailyExpenseRecord> {
+  return apiRequest<DailyExpenseRecord>(
+    `/api/owner/messes/${messId}/expenses`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(input),
+    },
+    "Could not add expense",
+  );
+}
+
+export function deleteOwnerExpense(token: string, expenseId: number): Promise<void> {
+  return apiRequest<void>(
+    `/api/owner/expenses/${expenseId}`,
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    },
+    "Could not delete expense",
+  );
+}
+
+export function fetchOwnerSubscriptions(
+  token: string,
+  messId: number,
+): Promise<OwnerSubscriptionRecord[]> {
+  return apiRequest<OwnerSubscriptionRecord[]>(
+    `/api/owner/messes/${messId}/subscriptions`,
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load subscriptions",
+  );
+}
+
+export function fetchOwnerOrders(token: string, messId: number): Promise<OwnerOrderRecord[]> {
+  return apiRequest<OwnerOrderRecord[]>(
+    `/api/owner/messes/${messId}/orders`,
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load orders",
+  );
+}
+
+export function completeOwnerOrder(token: string, orderId: number): Promise<OrderRecord> {
+  return apiRequest<OrderRecord>(
+    `/api/orders/${orderId}/complete`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    },
+    "Could not mark order complete",
+  );
+}
+
+export function fetchOwnerComplaints(
+  token: string,
+  messId?: number,
+): Promise<OwnerComplaintRecord[]> {
+  const qs = messId !== undefined ? `?mess_id=${messId}` : "";
+  return apiRequest<OwnerComplaintRecord[]>(
+    `/api/owner/complaints${qs}`,
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load complaints",
+  );
+}
+
+export function respondOwnerComplaint(
+  token: string,
+  complaintId: number,
+  input: { owner_response: string; status?: OwnerComplaintStatus },
+): Promise<OwnerComplaintRecord> {
+  return apiRequest<OwnerComplaintRecord>(
+    `/api/owner/complaints/${complaintId}/respond`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(input),
+    },
+    "Could not send response",
+  );
+}
+
+export function fetchOwnerAuditLogs(token: string, messId?: number): Promise<AuditLogRecord[]> {
+  const qs = messId !== undefined ? `?mess_id=${messId}` : "";
+  return apiRequest<AuditLogRecord[]>(
+    `/api/owner/audit-logs${qs}`,
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load audit logs",
+  );
+}
+
+export function fetchOwnerAnalytics(token: string, messId?: number): Promise<OwnerAnalytics> {
+  const qs = messId !== undefined ? `?mess_id=${messId}` : "";
+  return apiRequest<OwnerAnalytics>(
+    `/api/owner/analytics${qs}`,
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+    "Could not load owner analytics",
   );
 }
