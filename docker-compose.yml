@@ -37,6 +37,7 @@ services:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-nearbite}:${POSTGRES_PASSWORD:-nearbite_dev_only}@db:5432/${POSTGRES_DB:-nearbite}
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-nearbite-dev-only-change-in-production-32bytes}
+      N8N_SERVICE_API_KEY: ${N8N_SERVICE_API_KEY:-}
       CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
     ports:
       - "8000:8000"

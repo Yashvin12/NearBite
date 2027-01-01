@@ -1074,3 +1074,150 @@ class AdminAnomaliesResponse(BaseModel):
     summary: AdminAnomalySummary
     anomalies: list[AdminAnomalyItem]
     complaint_categories: list[AdminComplaintCategorySummary]
+
+
+# ----------------------------------------------------------------------
+# n8n Chatbot Data & Tool API (#9)
+# ----------------------------------------------------------------------
+
+
+class ChatbotCouponSummaryResponse(BaseModel):
+    code: str
+    title: str
+    discount_type: str
+    discount_value: float
+    max_discount_cap: float | None = None
+    min_order_value: float
+    expires_at: str
+
+
+class ChatbotDiscoveryMessResponse(BaseModel):
+    id: str
+    mess_id: int
+    slug: str
+    name: str
+    locality: str
+    distance_km: float
+    is_open: bool
+    is_verified: bool
+    dietary: str
+    signature_thali_name: str
+    thali_items: list[str]
+    verified_item_count: int
+    original_price: float
+    effective_price: float
+    discount_amount: float
+    applied_coupon: ChatbotCouponSummaryResponse | None = None
+    rejected_coupons: list[RejectedCouponResponse]
+    rating: float
+    review_count: int
+    best_value_score: float
+
+
+class ChatbotDiscoverFiltersResponse(BaseModel):
+    q: str | None = None
+    locality: str | None = None
+    lat: float | None = None
+    lng: float | None = None
+    dietary: str | None = None
+    radius_km: float | None = None
+    max_price: float | None = None
+    min_items: int | None = None
+    open_only: bool
+    sort_by: str
+    limit: int
+
+
+class ChatbotDiscoverResponse(BaseModel):
+    count: int
+    filters: ChatbotDiscoverFiltersResponse
+    messes: list[ChatbotDiscoveryMessResponse]
+
+
+class ChatbotMenuItemDetailResponse(BaseModel):
+    name: str
+    quantity_spec: str | None = None
+    dietary: str
+
+
+class ChatbotThaliDetailResponse(BaseModel):
+    thali_id: int
+    name: str
+    dietary: str
+    is_signature: bool
+    items: list[ChatbotMenuItemDetailResponse]
+    verified_item_count: int
+    original_price: float
+    effective_price: float
+    discount_amount: float
+    applied_coupon: ChatbotCouponSummaryResponse | None = None
+    rejected_coupons: list[RejectedCouponResponse]
+
+
+class ChatbotMessDetailResponse(ChatbotDiscoveryMessResponse):
+    address: str
+    phone: str
+    timings: str
+    closes_at: str
+    meal_plan: str
+    ratings: RatingBreakdownResponse
+    thalis: list[ChatbotThaliDetailResponse]
+    weekly_menu: list[WeeklyMenuDayResponse]
+
+
+class ChatbotOrderSummaryResponse(BaseModel):
+    id: int
+    mess_id: int
+    mess_slug: str
+    mess_name: str
+    thali_name: str
+    original_price: float
+    discount_amount: float
+    effective_price: float
+    applied_coupon: str | None = None
+    status: str
+    payment_status: str
+    created_at: datetime
+
+
+class ChatbotSubscriptionSummaryResponse(BaseModel):
+    id: int
+    mess_id: int
+    mess_slug: str
+    mess_name: str
+    thali_name: str
+    plan_type: str
+    status: str
+    start_date: date
+    end_date: date
+    price_per_cycle: float
+
+
+class ChatbotVerifiedVisitSummaryResponse(BaseModel):
+    id: int
+    mess_id: int
+    mess_slug: str
+    mess_name: str
+    verified_at: datetime
+
+
+class ChatbotComplaintSummaryResponse(BaseModel):
+    id: int
+    mess_id: int
+    mess_slug: str
+    mess_name: str
+    category: str
+    description: str
+    status: str
+    owner_response: str | None = None
+    created_at: datetime
+    resolved_at: datetime | None = None
+
+
+class ChatbotCustomerActivityResponse(BaseModel):
+    customer_id: int
+    active_orders: list[ChatbotOrderSummaryResponse]
+    past_orders: list[ChatbotOrderSummaryResponse]
+    subscriptions: list[ChatbotSubscriptionSummaryResponse]
+    verified_visits: list[ChatbotVerifiedVisitSummaryResponse]
+    complaints: list[ChatbotComplaintSummaryResponse]
