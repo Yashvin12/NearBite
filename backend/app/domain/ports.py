@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 
 class OtpDeliveryPort(Protocol):
@@ -93,4 +93,86 @@ class MenuOCRPort(Protocol):
         filename: str,
         content_type: str | None = None,
     ) -> OCRResult:
+        ...
+
+
+@dataclass(frozen=True)
+class ChatbotActorContext:
+    """Verified actor identity derived strictly from the request JWT."""
+
+    user_id: int | None = None
+    role: str | None = None
+
+
+@dataclass(frozen=True)
+class ChatbotLocationContext:
+    """Optional location context forwarded to the chatbot backend."""
+
+    locality: str | None = None
+    lat: float | None = None
+    lng: float | None = None
+
+
+@dataclass(frozen=True)
+class ChatbotMessageRequest:
+    """Normalized request passed across the ChatbotPort boundary."""
+
+    message: str
+    session_id: str
+    actor: ChatbotActorContext = field(default_factory=ChatbotActorContext)
+    location: ChatbotLocationContext | None = None
+
+
+@dataclass(frozen=True)
+class ChatbotCouponBadge:
+    """Compact coupon badge returned inside suggested Mess cards."""
+
+    code: str
+    title: str | None = None
+    discount_type: str | None = None
+    discount_value: float | None = None
+
+
+@dataclass(frozen=True)
+class ChatbotSuggestedMess:
+    """Normalized Mess/Thali recommendation card returned by ChatbotPort."""
+
+    name: str
+    id: int | None = None
+    slug: str | None = None
+    effective_price: float | None = None
+    original_price: float | None = None
+    applied_coupon: ChatbotCouponBadge | None = None
+    distance_km: float | None = None
+    is_open: bool | None = None
+    locality: str | None = None
+    rating: float | None = None
+    dietary: str | None = None
+    monthly_price: float | None = None
+    address: str | None = None
+    contact: str | None = None
+    opening_time: str | None = None
+    closing_time: str | None = None
+    signature_thali_name: str | None = None
+    verified_item_count: int | None = None
+
+
+@dataclass(frozen=True)
+class ChatbotReply:
+    """Structured result returned by a ChatbotPort implementation."""
+
+    session_id: str
+    reply: str
+    suggested_messes: list[ChatbotSuggestedMess] = field(default_factory=list)
+    quick_replies: list[str] = field(default_factory=list)
+    source: Literal["n8n", "local_fallback"] = "local_fallback"
+    response_type: str | None = None
+    is_mock_data: bool = False
+    proposal: dict[str, Any] | None = None
+
+
+class ChatbotPort(Protocol):
+    """Boundary port for the NearBite conversational chatbot (n8n/local fallback)."""
+
+    def send_message(self, request: ChatbotMessageRequest) -> ChatbotReply:
         ...

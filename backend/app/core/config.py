@@ -1,5 +1,5 @@
 from functools import lru_cache
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     ocr_api_url: str | None = None
 
     n8n_service_api_key: str | None = None
+    n8n_chatbot_webhook_url: str | None = None
+    n8n_chatbot_auth_token: str | None = None
+    n8n_chatbot_timeout_seconds: float = Field(default=15.0, gt=0, le=120.0)
 
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
