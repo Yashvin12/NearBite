@@ -9,45 +9,48 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.security import utcnow
-from app.db.models import Coupon, CouponRedemption, MenuItem, Mess, OrderStatus, Thali, ThaliItem, User
-from app.domain.discovery import DiscoveryEngine, DiscoveryFilters, derive_mess_categories
+from app.db.models import (
+    Coupon,
+    MenuItem,
+    Mess,
+    OrderStatus,
+    Thali,
+    ThaliItem,
+    User,
+    VerificationStatus,
+)
+from app.domain.discovery import (
+    DiscoveryEngine,
+    DiscoveryFilters,
+    derive_mess_categories,
+    load_customer_redemption_counts,
+    serialize_coupon,
+)
 from app.domain.engagement import EngagementService
 from app.domain.ports import CachePort
-from app.domain.pricing import CouponSpec, PricingEngine, coupon_spec_from_model
+from app.domain.pricing import PricingEngine, coupon_spec_from_model
 
 ACTIVE_ORDER_STATUSES: frozenset[str] = frozenset(
     {OrderStatus.CONFIRMED.value, OrderStatus.PREPARING.value}
 )
 
 
-def _compact_coupon(coupon: CouponSpec | dict[str, Any] | None) -> dict[str, Any] | None:
-    if coupon is None:
+def _compact_coupon(serialized: dict[str, Any] | None) -> dict[str, Any] | None:
+    if serialized is None:
         return None
-    if isinstance(coupon, dict):
-        return {
-            "code": coupon["code"],
-            "title": coupon["title"],
-            "discount_type": coupon["discount_type"],
-            "discount_value": coupon["discount_value"],
-            "max_discount_cap": coupon.get("max_discount_cap"),
-            "min_order_value": coupon["min_order_value"],
-            "expires_at": coupon["expires_at"],
-        }
     return {
-        "code": coupon.code,
-        "title": coupon.title,
-        "discount_type": coupon.discount_type.value,
-        "discount_value": float(coupon.discount_value),
-        "max_discount_cap": (
-            float(coupon.max_discount_cap) if coupon.max_discount_cap is not None else None
-        ),
-        "min_order_value": float(coupon.min_order_value),
-        "expires_at": coupon.expires_at.isoformat(),
+        "code": serialized["code"],
+        "title": serialized["title"],
+        "discount_type": serialized["discount_type"],
+        "discount_value": serialized["discount_value"],
+        "max_discount_cap": serialized.get("max_discount_cap"),
+        "min_order_value": serialized["min_order_value"],
+        "expires_at": serialized["expires_at"],
     }
 
 
@@ -84,8 +87,8 @@ class ChatbotToolService:
     def __init__(
         self,
         db: Session,
+        settings: Settings,
         *,
-        settings: Settings | None = None,
         cache: CachePort | None = None,
         pricing_engine: PricingEngine | None = None,
     ) -> None:
@@ -103,6 +106,19 @@ class ChatbotToolService:
         now: datetime | None = None,
     ) -> dict[str, Any]:
         records = self._discovery.search(filters, now=now)
+        if records:
+            mess_ids = [r["mess_id"] for r in records]
+            rejected_ids = set(
+                self._db.scalars(
+                    select(Mess.id).where(
+                        Mess.id.in_(mess_ids),
+                        Mess.verification_status == VerificationStatus.REJECTED,
+                    )
+                ).all()
+            )
+            if rejected_ids:
+                records = [r for r in records if r["mess_id"] not in rejected_ids]
+
         bounded = records[:limit]
         messes = [_compact_discovery_item(record) for record in bounded]
         return {
@@ -163,19 +179,11 @@ class ChatbotToolService:
 
         coupons = self._db.scalars(select(Coupon).where(Coupon.mess_id == mess.id)).all()
         coupon_specs = [coupon_spec_from_model(c) for c in coupons]
-        coupon_ids = [c.id for c in coupons]
-
-        customer_redemptions: dict[int, int] = {}
-        if customer_id is not None and coupon_ids:
-            red_rows = self._db.execute(
-                select(CouponRedemption.coupon_id, func.count(CouponRedemption.id))
-                .where(
-                    CouponRedemption.user_id == customer_id,
-                    CouponRedemption.coupon_id.in_(coupon_ids),
-                )
-                .group_by(CouponRedemption.coupon_id)
-            ).all()
-            customer_redemptions = {int(cid): int(cnt) for cid, cnt in red_rows}
+        customer_redemptions = load_customer_redemption_counts(
+            self._db,
+            customer_id=customer_id,
+            coupon_ids=[c.id for c in coupons],
+        )
 
         breakdowns: list[dict[str, Any]] = []
         for thali in thalis:
@@ -189,6 +197,11 @@ class ChatbotToolService:
                 now=current_time,
             )
             items = items_by_thali.get(thali.id, [])
+            applied = (
+                _compact_coupon(serialize_coupon(pricing.applied_coupon))
+                if pricing.applied_coupon is not None
+                else None
+            )
             breakdowns.append(
                 {
                     "thali_id": thali.id,
@@ -200,7 +213,7 @@ class ChatbotToolService:
                     "original_price": float(pricing.original_price),
                     "effective_price": float(pricing.final_price),
                     "discount_amount": float(pricing.discount_amount),
-                    "applied_coupon": _compact_coupon(pricing.applied_coupon),
+                    "applied_coupon": applied,
                     "rejected_coupons": [
                         {"code": r.code, "reason": r.reason} for r in pricing.rejected_coupons
                     ],
@@ -255,15 +268,12 @@ class ChatbotToolService:
         return compact
 
     def get_customer_activity(self, customer: User) -> dict[str, Any]:
-        if self._settings is None:
-            raise RuntimeError("Settings must be provided to read customer activity")
         engagement = EngagementService(
             db=self._db,
             settings=self._settings,
             pricing_engine=self._pricing,
             cache=self._cache,
         )
-        orders = engagement.list_orders(customer)
         compact_orders = [
             {
                 "id": o["id"],
@@ -279,59 +289,14 @@ class ChatbotToolService:
                 "payment_status": o["payment_status"],
                 "created_at": o["created_at"],
             }
-            for o in orders
-        ]
-        active_orders = [o for o in compact_orders if o["status"] in ACTIVE_ORDER_STATUSES]
-        past_orders = [o for o in compact_orders if o["status"] not in ACTIVE_ORDER_STATUSES]
-
-        subscriptions = [
-            {
-                "id": s["id"],
-                "mess_id": s["mess_id"],
-                "mess_slug": s["mess_slug"],
-                "mess_name": s["mess_name"],
-                "thali_name": s["thali_name"],
-                "plan_type": s["plan_type"],
-                "status": s["status"],
-                "start_date": s["start_date"],
-                "end_date": s["end_date"],
-                "price_per_cycle": s["price_per_cycle"],
-            }
-            for s in engagement.list_subscriptions(customer)
-        ]
-
-        verified_visits = [
-            {
-                "id": v["id"],
-                "mess_id": v["mess_id"],
-                "mess_slug": v["mess_slug"],
-                "mess_name": v["mess_name"],
-                "verified_at": v["verified_at"],
-            }
-            for v in engagement.list_verified_visits(customer)
-        ]
-
-        complaints = [
-            {
-                "id": c["id"],
-                "mess_id": c["mess_id"],
-                "mess_slug": c["mess_slug"],
-                "mess_name": c["mess_name"],
-                "category": c["category"],
-                "description": c["description"],
-                "status": c["status"],
-                "owner_response": c["owner_response"],
-                "created_at": c["created_at"],
-                "resolved_at": c["resolved_at"],
-            }
-            for c in engagement.list_complaints(customer)
+            for o in engagement.list_orders(customer)
         ]
 
         return {
             "customer_id": customer.id,
-            "active_orders": active_orders,
-            "past_orders": past_orders,
-            "subscriptions": subscriptions,
-            "verified_visits": verified_visits,
-            "complaints": complaints,
+            "active_orders": [o for o in compact_orders if o["status"] in ACTIVE_ORDER_STATUSES],
+            "past_orders": [o for o in compact_orders if o["status"] not in ACTIVE_ORDER_STATUSES],
+            "subscriptions": engagement.list_subscriptions(customer),
+            "verified_visits": engagement.list_verified_visits(customer),
+            "complaints": engagement.list_complaints(customer),
         }

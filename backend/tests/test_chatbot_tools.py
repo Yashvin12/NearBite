@@ -1,4 +1,5 @@
-from datetime import date, datetime, timedelta, timezone
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -30,13 +31,28 @@ from app.db.models import (
     User,
     UserRole,
     VerificationStatus,
-    VerifiedReview,
     VerifiedVisit,
     WeeklyMenuEntry,
 )
 from app.main import create_app
 
 SERVICE_API_KEY = "test-n8n-service-key-secret-value-12345"
+
+
+@dataclass(frozen=True)
+class _ChatbotWorld:
+    owner: User
+    customer_a: User
+    customer_b: User
+    alpha: Mess
+    alpha_thali: Thali
+    alpha_nonveg_thali: Thali
+    alpha_coupon_good: Coupon
+    beta: Mess
+    beta_thali: Thali
+    gamma: Mess
+    rejected: Mess
+    now: datetime
 
 
 def _service_headers(key: str = SERVICE_API_KEY) -> dict[str, str]:
@@ -84,7 +100,7 @@ def test_production_refuses_to_start_without_service_api_key(tmp_path: Path) -> 
     assert app is not None
 
 
-def _seed_chatbot_world(db: Session) -> dict[str, object]:
+def _seed_chatbot_world(db: Session) -> _ChatbotWorld:
     now = datetime.now(timezone.utc)
     region = Region(name="Pune Chatbot", center_lat=18.5167, center_lng=73.8415, radius_km=20.0)
     owner = User(
@@ -125,6 +141,7 @@ def _seed_chatbot_world(db: Session) -> dict[str, object]:
         price: Decimal,
         items: list[tuple[str, str | None, bool]],
         is_open: bool = True,
+        verification_status: VerificationStatus = VerificationStatus.APPROVED,
     ) -> tuple[Mess, Thali]:
         mess = Mess(
             slug=slug,
@@ -141,8 +158,8 @@ def _seed_chatbot_world(db: Session) -> dict[str, object]:
             meal_plan="Daily / Monthly",
             about=f"Home-style food at {name}",
             is_open=is_open,
-            is_verified=True,
-            verification_status=VerificationStatus.APPROVED,
+            is_verified=verification_status == VerificationStatus.APPROVED,
+            verification_status=verification_status,
             qr_token_secret=f"qr-{slug}",
         )
         db.add(mess)
@@ -186,7 +203,6 @@ def _seed_chatbot_world(db: Session) -> dict[str, object]:
         return mess, thali
 
     # Alpha: Original ₹120, flat ₹40 coupon -> Effective ₹80 (cheapest after coupon!)
-    # Also has an expired coupon and a high min-order coupon.
     alpha, alpha_thali = create_mess(
         slug="alpha-home-mess",
         name="Alpha Home Mess",
@@ -245,7 +261,6 @@ def _seed_chatbot_world(db: Session) -> dict[str, object]:
         per_customer_limit=1,
         is_active=True,
     )
-    # Second thali at Alpha (Non-Veg) to verify multi-thali detail view
     alpha_nonveg_thali = Thali(
         mess_id=alpha.id,
         name="Alpha Egg Curry Thali",
@@ -267,7 +282,7 @@ def _seed_chatbot_world(db: Session) -> dict[str, object]:
     db.flush()
     db.add(ThaliItem(thali_id=alpha_nonveg_thali.id, menu_item_id=egg_item.id, quantity_spec="2 eggs"))
 
-    # Beta: Original ₹95, NO coupons -> Effective ₹95 (appears cheaper without coupon, pricier with coupon)
+    # Beta: Original ₹95, NO coupons -> Effective ₹95
     beta, beta_thali = create_mess(
         slug="beta-jain-kitchen",
         name="Beta Jain Kitchen",
@@ -282,7 +297,7 @@ def _seed_chatbot_world(db: Session) -> dict[str, object]:
         ],
     )
 
-    # Gamma: Closed mess (should be excluded by default open_only=True)
+    # Gamma: Closed mess (excluded by default open_only=True)
     gamma, _ = create_mess(
         slug="gamma-closed-mess",
         name="Gamma Closed Mess",
@@ -295,20 +310,35 @@ def _seed_chatbot_world(db: Session) -> dict[str, object]:
         is_open=False,
     )
 
+    # Rejected mess: open in DB, but rejected by Regional Admin (must never appear in chatbot discovery)
+    rejected, _ = create_mess(
+        slug="rejected-mess",
+        name="Rejected Mess",
+        locality="Deccan",
+        lat=18.5169,
+        lng=73.8417,
+        dietary=DietaryPreference.VEG,
+        price=Decimal("50.00"),
+        items=[("Dal Rice", "1 plate", True)],
+        is_open=True,
+        verification_status=VerificationStatus.REJECTED,
+    )
+
     db.commit()
-    return {
-        "owner": owner,
-        "customer_a": customer_a,
-        "customer_b": customer_b,
-        "alpha": alpha,
-        "alpha_thali": alpha_thali,
-        "alpha_nonveg_thali": alpha_nonveg_thali,
-        "alpha_coupon_good": alpha_coupon_good,
-        "beta": beta,
-        "beta_thali": beta_thali,
-        "gamma": gamma,
-        "now": now,
-    }
+    return _ChatbotWorld(
+        owner=owner,
+        customer_a=customer_a,
+        customer_b=customer_b,
+        alpha=alpha,
+        alpha_thali=alpha_thali,
+        alpha_nonveg_thali=alpha_nonveg_thali,
+        alpha_coupon_good=alpha_coupon_good,
+        beta=beta,
+        beta_thali=beta_thali,
+        gamma=gamma,
+        rejected=rejected,
+        now=now,
+    )
 
 
 def test_tool_endpoints_reject_missing_and_invalid_service_api_key(
@@ -316,12 +346,10 @@ def test_tool_endpoints_reject_missing_and_invalid_service_api_key(
 ) -> None:
     _seed_chatbot_world(db_session)
 
-    # Missing header -> 401
     res_missing = client.get("/api/chatbot/tools/discover")
     assert res_missing.status_code == 401
     assert "detail" in res_missing.json()
 
-    # Invalid header -> 403
     res_bad = client.get("/api/chatbot/tools/discover", headers=_service_headers("wrong-key"))
     assert res_bad.status_code == 403
     assert "detail" in res_bad.json()
@@ -347,9 +375,9 @@ def test_tool_endpoints_fail_closed_when_service_key_unset_in_dev(tmp_path: Path
 
 
 def test_discover_tool_ranks_by_coupon_adjusted_effective_price_and_filters(
-    client: TestClient, db_session: Session
+    client: TestClient, db_session: Session, test_settings: Settings
 ) -> None:
-    _seed_chatbot_world(db_session)
+    world = _seed_chatbot_world(db_session)
 
     res = client.get(
         "/api/chatbot/tools/discover",
@@ -359,9 +387,9 @@ def test_discover_tool_ranks_by_coupon_adjusted_effective_price_and_filters(
     assert res.status_code == 200
     body = res.json()
     messes = body["messes"]
-    assert body["count"] == 2
-    # Closed mess (gamma, ₹70) is excluded by default (open_only=true).
+    # Closed (gamma) and REJECTED (rejected) messes are excluded.
     # Alpha (₹120 - ₹40 = ₹80) beats Beta (₹95).
+    assert body["count"] == 2
     assert [m["slug"] for m in messes] == ["alpha-home-mess", "beta-jain-kitchen"]
 
     alpha = messes[0]
@@ -372,12 +400,24 @@ def test_discover_tool_ranks_by_coupon_adjusted_effective_price_and_filters(
     rejected_codes = {r["code"]: r["reason"] for r in alpha["rejected_coupons"]}
     assert rejected_codes["OLD10"] == "Expired"
     assert rejected_codes["BIG200"] == "Min order ₹200"
-    assert alpha["verified_item_count"] == 4  # Unavailable Sweet excluded
+    assert alpha["verified_item_count"] == 4
     assert alpha["is_open"] is True
     assert alpha["dietary"] == "veg"
     assert isinstance(alpha["distance_km"], float)
 
-    # Filtering by max_price=85 against Effective Price returns Alpha (even though Original Price is ₹120)
+    # Coordinate-based nearest discovery centered on Kothrud ranks Beta first
+    res_coords = client.get(
+        "/api/chatbot/tools/discover",
+        params={"lat": 18.5074, "lng": 73.8077, "radius_km": 10, "sort_by": "nearest"},
+        headers=_service_headers(),
+    )
+    assert res_coords.status_code == 200
+    assert [m["slug"] for m in res_coords.json()["messes"]] == [
+        "beta-jain-kitchen",
+        "alpha-home-mess",
+    ]
+
+    # Filtering by max_price=85 against Effective Price returns Alpha (Original ₹120)
     res_budget = client.get(
         "/api/chatbot/tools/discover",
         params={"locality": "Deccan", "max_price": 85},
@@ -385,6 +425,25 @@ def test_discover_tool_ranks_by_coupon_adjusted_effective_price_and_filters(
     )
     assert res_budget.status_code == 200
     assert [m["slug"] for m in res_budget.json()["messes"]] == ["alpha-home-mess"]
+
+    # After customer_a redeems SAVE40, customer-scoped /discover excludes Alpha under max_price=85
+    db_session.add(
+        CouponRedemption(
+            coupon_id=world.alpha_coupon_good.id,
+            user_id=world.customer_a.id,
+            discount_amount=Decimal("40.00"),
+        )
+    )
+    db_session.commit()
+    headers_a = {**_service_headers(), **_bearer_headers(world.customer_a, test_settings)}
+    res_budget_a = client.get(
+        "/api/chatbot/tools/discover",
+        params={"locality": "Deccan", "max_price": 85},
+        headers=headers_a,
+    )
+    assert res_budget_a.status_code == 200
+    assert res_budget_a.json()["count"] == 0
+    assert res_budget_a.json()["messes"] == []
 
     # Dietary filter
     res_jain = client.get(
@@ -404,7 +463,7 @@ def test_discover_tool_ranks_by_coupon_adjusted_effective_price_and_filters(
     assert res_items.status_code == 200
     assert [m["slug"] for m in res_items.json()["messes"]] == ["alpha-home-mess"]
 
-    # Including closed messes explicitly returns gamma too
+    # Including closed messes explicitly returns gamma (but still never REJECTED mess)
     res_with_closed = client.get(
         "/api/chatbot/tools/discover",
         params={"locality": "Deccan", "open_only": "false", "sort_by": "lowest_final_price"},
@@ -432,24 +491,18 @@ def test_mess_detail_tool_returns_weekly_menu_thalis_and_coupon_breakdown(
     client: TestClient, db_session: Session, test_settings: Settings
 ) -> None:
     world = _seed_chatbot_world(db_session)
-    alpha: Mess = world["alpha"]  # type: ignore[assignment]
-    customer_a: User = world["customer_a"]  # type: ignore[assignment]
-    customer_b: User = world["customer_b"]  # type: ignore[assignment]
-    coupon_good: Coupon = world["alpha_coupon_good"]  # type: ignore[assignment]
 
-    # Record a redemption for customer_a only
     db_session.add(
         CouponRedemption(
-            coupon_id=coupon_good.id,
-            user_id=customer_a.id,
+            coupon_id=world.alpha_coupon_good.id,
+            user_id=world.customer_a.id,
             discount_amount=Decimal("40.00"),
         )
     )
     db_session.commit()
 
-    # Anonymous service call sees SAVE40 applied on the Veg thali and rejected on the Non-Veg thali
     res = client.get(
-        f"/api/chatbot/tools/messes/{alpha.slug}",
+        f"/api/chatbot/tools/messes/{world.alpha.slug}",
         headers=_service_headers(),
     )
     assert res.status_code == 200
@@ -478,9 +531,8 @@ def test_mess_detail_tool_returns_weekly_menu_thalis_and_coupon_breakdown(
     nonveg_rejected = {r["code"]: r["reason"] for r in nonveg["rejected_coupons"]}
     assert nonveg_rejected["SAVE40"] == "Only for veg"
 
-    # Verified customer_a has already exhausted SAVE40 -> per-customer limit reached
-    headers_a = {**_service_headers(), **_bearer_headers(customer_a, test_settings)}
-    res_a = client.get(f"/api/chatbot/tools/messes/{alpha.id}", headers=headers_a)
+    headers_a = {**_service_headers(), **_bearer_headers(world.customer_a, test_settings)}
+    res_a = client.get(f"/api/chatbot/tools/messes/{world.alpha.id}", headers=headers_a)
     assert res_a.status_code == 200
     detail_a = res_a.json()
     assert detail_a["applied_coupon"] is None
@@ -489,15 +541,13 @@ def test_mess_detail_tool_returns_weekly_menu_thalis_and_coupon_breakdown(
         "Per-customer limit reached"
     )
 
-    # Mismatched customer_id query param is rejected
     res_mismatch = client.get(
-        f"/api/chatbot/tools/messes/{alpha.slug}",
-        params={"customer_id": customer_b.id},
+        f"/api/chatbot/tools/messes/{world.alpha.slug}",
+        params={"customer_id": world.customer_b.id},
         headers=headers_a,
     )
     assert res_mismatch.status_code == 403
 
-    # Unknown mess -> 404
     res_404 = client.get("/api/chatbot/tools/messes/does-not-exist", headers=_service_headers())
     assert res_404.status_code == 404
 
@@ -506,22 +556,12 @@ def test_customer_activity_tool_enforces_auth_and_cross_customer_isolation(
     client: TestClient, db_session: Session, test_settings: Settings
 ) -> None:
     world = _seed_chatbot_world(db_session)
-    owner: User = world["owner"]  # type: ignore[assignment]
-    customer_a: User = world["customer_a"]  # type: ignore[assignment]
-    customer_b: User = world["customer_b"]  # type: ignore[assignment]
-    alpha: Mess = world["alpha"]  # type: ignore[assignment]
-    alpha_thali: Thali = world["alpha_thali"]  # type: ignore[assignment]
-    beta: Mess = world["beta"]  # type: ignore[assignment]
-    beta_thali: Thali = world["beta_thali"]  # type: ignore[assignment]
-    coupon_good: Coupon = world["alpha_coupon_good"]  # type: ignore[assignment]
-    now: datetime = world["now"]  # type: ignore[assignment]
 
-    # Customer A records: 1 active order, 1 past order, 1 subscription, 1 verified visit, 1 complaint
     active_order_a = Order(
-        customer_id=customer_a.id,
-        mess_id=alpha.id,
-        thali_id=alpha_thali.id,
-        coupon_id=coupon_good.id,
+        customer_id=world.customer_a.id,
+        mess_id=world.alpha.id,
+        thali_id=world.alpha_thali.id,
+        coupon_id=world.alpha_coupon_good.id,
         original_price=Decimal("120.00"),
         discount_amount=Decimal("40.00"),
         fee_amount=Decimal("0.00"),
@@ -530,9 +570,9 @@ def test_customer_activity_tool_enforces_auth_and_cross_customer_isolation(
         payment_status=PaymentStatus.PENDING,
     )
     past_order_a = Order(
-        customer_id=customer_a.id,
-        mess_id=alpha.id,
-        thali_id=alpha_thali.id,
+        customer_id=world.customer_a.id,
+        mess_id=world.alpha.id,
+        thali_id=world.alpha_thali.id,
         original_price=Decimal("120.00"),
         discount_amount=Decimal("0.00"),
         fee_amount=Decimal("0.00"),
@@ -541,34 +581,33 @@ def test_customer_activity_tool_enforces_auth_and_cross_customer_isolation(
         payment_status=PaymentStatus.PAID,
     )
     sub_a = Subscription(
-        customer_id=customer_a.id,
-        mess_id=alpha.id,
-        thali_id=alpha_thali.id,
+        customer_id=world.customer_a.id,
+        mess_id=world.alpha.id,
+        thali_id=world.alpha_thali.id,
         plan_type=SubscriptionPlan.WEEKLY,
         status=SubscriptionStatus.ACTIVE,
-        start_date=now.date(),
-        end_date=now.date() + timedelta(days=6),
+        start_date=world.now.date(),
+        end_date=world.now.date() + timedelta(days=6),
         price_per_cycle=Decimal("840.00"),
     )
     visit_a = VerifiedVisit(
-        customer_id=customer_a.id,
-        mess_id=alpha.id,
+        customer_id=world.customer_a.id,
+        mess_id=world.alpha.id,
         qr_token_hash="hash-a",
-        verified_at=now,
+        verified_at=world.now,
     )
     complaint_a = Complaint(
-        customer_id=customer_a.id,
-        mess_id=alpha.id,
+        customer_id=world.customer_a.id,
+        mess_id=world.alpha.id,
         category="hygiene",
         description="Tables could be cleaner during peak lunch hour.",
         status=ComplaintStatus.OPEN,
     )
 
-    # Customer B records (must NEVER appear in Customer A's response)
     order_b = Order(
-        customer_id=customer_b.id,
-        mess_id=beta.id,
-        thali_id=beta_thali.id,
+        customer_id=world.customer_b.id,
+        mess_id=world.beta.id,
+        thali_id=world.beta_thali.id,
         original_price=Decimal("95.00"),
         discount_amount=Decimal("0.00"),
         fee_amount=Decimal("0.00"),
@@ -577,24 +616,24 @@ def test_customer_activity_tool_enforces_auth_and_cross_customer_isolation(
         payment_status=PaymentStatus.PAID,
     )
     sub_b = Subscription(
-        customer_id=customer_b.id,
-        mess_id=beta.id,
-        thali_id=beta_thali.id,
+        customer_id=world.customer_b.id,
+        mess_id=world.beta.id,
+        thali_id=world.beta_thali.id,
         plan_type=SubscriptionPlan.MONTHLY,
         status=SubscriptionStatus.ACTIVE,
-        start_date=now.date(),
-        end_date=now.date() + timedelta(days=29),
+        start_date=world.now.date(),
+        end_date=world.now.date() + timedelta(days=29),
         price_per_cycle=Decimal("2850.00"),
     )
     visit_b = VerifiedVisit(
-        customer_id=customer_b.id,
-        mess_id=beta.id,
+        customer_id=world.customer_b.id,
+        mess_id=world.beta.id,
         qr_token_hash="hash-b",
-        verified_at=now,
+        verified_at=world.now,
     )
     complaint_b = Complaint(
-        customer_id=customer_b.id,
-        mess_id=beta.id,
+        customer_id=world.customer_b.id,
+        mess_id=world.beta.id,
         category="quantity",
         description="Rice portion was smaller than listed on the menu.",
         status=ComplaintStatus.INVESTIGATING,
@@ -604,42 +643,37 @@ def test_customer_activity_tool_enforces_auth_and_cross_customer_isolation(
     )
     db_session.commit()
 
-    # Missing customer JWT -> 401
     res_no_jwt = client.get("/api/chatbot/tools/customer/activity", headers=_service_headers())
     assert res_no_jwt.status_code == 401
 
-    # Missing service key even with valid customer JWT -> 401
     res_no_key = client.get(
         "/api/chatbot/tools/customer/activity",
-        headers=_bearer_headers(customer_a, test_settings),
+        headers=_bearer_headers(world.customer_a, test_settings),
     )
     assert res_no_key.status_code == 401
 
-    # Owner JWT -> 403
     res_owner = client.get(
         "/api/chatbot/tools/customer/activity",
-        headers={**_service_headers(), **_bearer_headers(owner, test_settings)},
+        headers={**_service_headers(), **_bearer_headers(world.owner, test_settings)},
     )
     assert res_owner.status_code == 403
 
-    # Customer A requesting Customer B's customer_id -> 403
-    headers_a = {**_service_headers(), **_bearer_headers(customer_a, test_settings)}
+    headers_a = {**_service_headers(), **_bearer_headers(world.customer_a, test_settings)}
     res_cross = client.get(
         "/api/chatbot/tools/customer/activity",
-        params={"customer_id": customer_b.id},
+        params={"customer_id": world.customer_b.id},
         headers=headers_a,
     )
     assert res_cross.status_code == 403
 
-    # Customer A gets strictly their own activity
     res_a = client.get(
         "/api/chatbot/tools/customer/activity",
-        params={"customer_id": customer_a.id},
+        params={"customer_id": world.customer_a.id},
         headers=headers_a,
     )
     assert res_a.status_code == 200
     data = res_a.json()
-    assert data["customer_id"] == customer_a.id
+    assert data["customer_id"] == world.customer_a.id
 
     assert [o["id"] for o in data["active_orders"]] == [active_order_a.id]
     assert data["active_orders"][0]["original_price"] == 120.0

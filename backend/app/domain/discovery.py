@@ -159,7 +159,7 @@ def _derive_tags(mess: Mess, dietary: DietaryPreference, thali_name: str) -> lis
     return tags[:4]
 
 
-def _serialize_coupon(coupon: CouponSpec) -> dict[str, Any]:
+def serialize_coupon(coupon: CouponSpec) -> dict[str, Any]:
     return {
         "code": coupon.code,
         "title": coupon.title,
@@ -177,6 +177,26 @@ def _serialize_coupon(coupon: CouponSpec) -> dict[str, Any]:
     }
 
 
+def load_customer_redemption_counts(
+    db: Session,
+    *,
+    customer_id: int | None,
+    coupon_ids: Sequence[int],
+) -> dict[int, int]:
+    """Return per-coupon redemption counts for a single customer."""
+    if customer_id is None or not coupon_ids:
+        return {}
+    rows = db.execute(
+        select(CouponRedemption.coupon_id, func.count(CouponRedemption.id))
+        .where(
+            CouponRedemption.user_id == customer_id,
+            CouponRedemption.coupon_id.in_(coupon_ids),
+        )
+        .group_by(CouponRedemption.coupon_id)
+    ).all()
+    return {int(cid): int(cnt) for cid, cnt in rows}
+
+
 def _serialize_pricing(breakdown: PriceBreakdown) -> dict[str, Any]:
     return {
         "original_price": float(breakdown.original_price),
@@ -184,7 +204,7 @@ def _serialize_pricing(breakdown: PriceBreakdown) -> dict[str, Any]:
         "fee_amount": float(breakdown.fee_amount),
         "final_price": float(breakdown.final_price),
         "applied_coupon": (
-            _serialize_coupon(breakdown.applied_coupon)
+            serialize_coupon(breakdown.applied_coupon)
             if breakdown.applied_coupon is not None
             else None
         ),
@@ -368,17 +388,11 @@ class DiscoveryEngine:
             coupons_by_mess[coupon.mess_id].append(coupon_spec_from_model(coupon))
             all_coupon_ids.append(coupon.id)
 
-        customer_redemptions: dict[int, int] = {}
-        if customer_id is not None and all_coupon_ids:
-            red_rows = self._db.execute(
-                select(CouponRedemption.coupon_id, func.count(CouponRedemption.id))
-                .where(
-                    CouponRedemption.user_id == customer_id,
-                    CouponRedemption.coupon_id.in_(all_coupon_ids),
-                )
-                .group_by(CouponRedemption.coupon_id)
-            ).all()
-            customer_redemptions = {int(cid): int(cnt) for cid, cnt in red_rows}
+        customer_redemptions = load_customer_redemption_counts(
+            self._db,
+            customer_id=customer_id,
+            coupon_ids=all_coupon_ids,
+        )
 
         order_rows = self._db.execute(
             select(Order.mess_id, func.count(Order.id))
@@ -504,7 +518,7 @@ class DiscoveryEngine:
 
         # Never surface expired, paused, exhausted, or per-customer-exhausted coupons.
         visible_coupons = [
-            _serialize_coupon(c)
+            serialize_coupon(c)
             for c in coupon_specs
             if self._pricing.is_available_for_display(
                 c,

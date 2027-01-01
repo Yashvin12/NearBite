@@ -129,11 +129,10 @@ def get_customer_activity_tool(
     current_user: User = Depends(require_role(UserRole.CUSTOMER)),
     service: ChatbotToolService = Depends(_get_tool_service),
 ) -> ChatbotCustomerActivityResponse:
-    if customer_id is not None and customer_id != current_user.id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Cross-customer access is forbidden",
-        )
+    _resolve_verified_customer_id(
+        requested_customer_id=customer_id,
+        current_user=current_user,
+    )
     return ChatbotCustomerActivityResponse.model_validate(
         service.get_customer_activity(current_user)
     )
