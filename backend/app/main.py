@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.routes import admin as admin_routes
 from app.api.routes import auth as auth_routes
+from app.api.routes import chatbot_tools as chatbot_tools_routes
 from app.api.routes import discovery as discovery_routes
 from app.api.routes import engagement as engagement_routes
 from app.api.routes import owner as owner_routes
@@ -26,6 +27,12 @@ from app.domain.owner import OwnerError
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     active_settings = settings or get_settings()
+    if not active_settings.is_dev_or_test and not (
+        active_settings.n8n_service_api_key and active_settings.n8n_service_api_key.strip()
+    ):
+        raise RuntimeError(
+            "N8N_SERVICE_API_KEY must be configured when running outside dev/test environments"
+        )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -73,6 +80,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(admin_routes.router)
     app.include_router(auth_routes.router)
+    app.include_router(chatbot_tools_routes.router)
     app.include_router(discovery_routes.router)
     app.include_router(engagement_routes.router)
     app.include_router(owner_routes.router)

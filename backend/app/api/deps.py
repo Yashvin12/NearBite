@@ -1,6 +1,7 @@
 from collections.abc import Callable
+import hmac
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -76,3 +77,26 @@ def require_role(*allowed_roles: UserRole) -> Callable[[User], User]:
         return current_user
 
     return _dependency
+
+
+def require_n8n_service_key(
+    x_service_api_key: str | None = Header(default=None, alias="X-Service-API-Key"),
+    settings: Settings = Depends(get_app_settings),
+) -> None:
+    expected = (settings.n8n_service_api_key or "").strip()
+    if not expected:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Chatbot tool API authentication is not configured",
+        )
+    provided = (x_service_api_key or "").strip()
+    if not provided:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing X-Service-API-Key header",
+        )
+    if not hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8")):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid service API key",
+        )

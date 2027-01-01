@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     ocr_api_key: str | None = None
     ocr_api_url: str | None = None
 
+    n8n_service_api_key: str | None = None
+
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     @field_validator("cors_origins")

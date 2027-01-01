@@ -28,6 +28,7 @@ def test_settings(tmp_path: Path) -> Settings:
         ocr_provider=None,
         ocr_api_key=None,
         ocr_api_url=None,
+        n8n_service_api_key="test-n8n-service-key-secret-value-12345",
     )
 
 
