@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -12,6 +12,7 @@ from app.db.models import (
     OtpPurpose,
     SubscriptionPlan,
     UserRole,
+    VerificationStatus,
 )
 
 
@@ -754,3 +755,322 @@ class OwnerAnalyticsResponse(BaseModel):
     pending_proposals_count: int
     daily_revenue_series: list[AnalyticsDailyPoint]
     complaint_status_series: list[AnalyticsComplaintStatusPoint]
+
+
+# ----------------------------------------------------------------------
+# Regional Admin Portal (#6)
+# ----------------------------------------------------------------------
+
+
+class AdminRegionConfigResponse(BaseModel):
+    id: int
+    name: str
+    center_lat: float
+    center_lng: float
+    radius_km: float
+    is_active: bool
+
+
+class AdminRegionUpdatePayload(BaseModel):
+    radius_km: float = Field(ge=0.5, le=100.0)
+
+
+class AdminFoodKPIs(BaseModel):
+    total_thalis: int
+    available_thalis: int
+    veg_thali_count: int
+    non_veg_thali_count: int
+    jain_thali_count: int
+    avg_original_price: float
+    avg_effective_price: float
+    affordable_thali_count: int
+    verified_5_plus_item_thali_count: int
+    avg_verified_items_per_thali: float
+
+
+class AdminBusinessKPIs(BaseModel):
+    total_messes: int
+    active_messes: int
+    open_messes: int
+    inactive_messes: int
+    verified_messes: int
+    pending_verification_messes: int
+    rejected_messes: int
+    total_orders: int
+    completed_orders: int
+    cancelled_orders: int
+    total_gmv: float
+    active_subscriptions: int
+    total_expenses_30d: float
+
+
+class AdminOfferKPIs(BaseModel):
+    total_coupons: int
+    active_coupons: int
+    expired_or_exhausted_coupons: int
+    total_coupon_redemptions: int
+    total_discount_given: float
+    avg_discount_per_redemption: float
+    messes_with_active_offers: int
+
+
+class AdminActivityKPIs(BaseModel):
+    orders_last_7d: int
+    orders_last_30d: int
+    verified_visits_total: int
+    verified_visits_last_30d: int
+    active_customers_30d: int
+    active_favourites_count: int
+    pending_change_proposals: int
+
+
+class AdminComplaintCategorySummary(BaseModel):
+    category: str
+    total_count: int
+    open_count: int
+    resolved_count: int
+
+
+class AdminQualityKPIs(BaseModel):
+    total_verified_reviews: int
+    avg_overall_rating: float
+    avg_taste: float
+    avg_hygiene: float
+    avg_quantity: float
+    avg_affordability: float
+    total_complaints: int
+    open_complaints: int
+    investigating_complaints: int
+    resolved_complaints: int
+    dismissed_complaints: int
+    complaint_resolution_rate: float
+    complaints_by_category: list[AdminComplaintCategorySummary]
+
+
+class AdminKPIsResponse(BaseModel):
+    region: AdminRegionConfigResponse
+    food: AdminFoodKPIs
+    business: AdminBusinessKPIs
+    offer: AdminOfferKPIs
+    activity: AdminActivityKPIs
+    quality: AdminQualityKPIs
+
+
+class AdminMessResponse(BaseModel):
+    id: int
+    slug: str
+    name: str
+    locality: str
+    address: str
+    lat: float
+    lng: float
+    distance_km: float
+    owner_id: int
+    owner_name: str
+    owner_email: str
+    phone: str
+    is_open: bool
+    is_verified: bool
+    verification_status: VerificationStatus
+    thali_count: int
+    veg_thali_count: int
+    affordable_veg_thali_count: int
+    lowest_original_price: float | None = None
+    lowest_effective_price: float | None = None
+    active_coupon_count: int
+    avg_rating: float
+    review_count: int
+    order_count: int
+    visit_count: int
+    open_complaint_count: int
+    created_at: str
+
+
+class AdminMessVerifyPayload(BaseModel):
+    status: Literal["approved", "rejected"]
+    notes: str | None = Field(default=None, max_length=500)
+
+
+class AdminMessVerifyResponse(BaseModel):
+    mess_id: int
+    name: str
+    verification_status: str
+    is_verified: bool
+    notes: str | None = None
+    updated_at: str
+
+
+class AdminMapMessPoint(AdminMessResponse):
+    demand_score: int
+    is_highly_rated: bool
+    is_affordable: bool
+    has_active_offer: bool
+
+
+class AdminAffordableZone(BaseModel):
+    locality: str
+    lat: float
+    lng: float
+    mess_count: int
+    active_mess_count: int
+    avg_effective_price: float
+
+
+class AdminDemandDensityPoint(BaseModel):
+    locality: str
+    lat: float
+    lng: float
+    mess_count: int
+    order_count: int
+    visit_count: int
+    demand_score: int
+    demand_intensity: float
+
+
+class AdminUnderservedArea(BaseModel):
+    locality: str
+    lat: float
+    lng: float
+    active_mess_count: int
+    affordable_veg_thali_count: int
+    demand_count: int
+    severity: Literal["high", "medium", "low"]
+    reason: str
+
+
+class AdminMapResponse(BaseModel):
+    region: AdminRegionConfigResponse
+    messes: list[AdminMapMessPoint]
+    affordable_zones: list[AdminAffordableZone]
+    demand_density: list[AdminDemandDensityPoint]
+    underserved_areas: list[AdminUnderservedArea]
+
+
+class AdminPricingThaliRow(BaseModel):
+    thali_id: int
+    thali_name: str
+    mess_id: int
+    mess_name: str
+    locality: str
+    dietary_preference: DietaryPreference
+    original_price: float
+    effective_price: float
+    discount_amount: float
+    applied_coupon_code: str | None = None
+    rejected_coupon_count: int
+    verified_item_count: int
+    is_available: bool
+    is_affordable: bool
+
+
+class AdminPricingCouponRow(BaseModel):
+    id: int
+    mess_id: int
+    mess_name: str
+    code: str
+    title: str
+    discount_type: DiscountType
+    discount_value: float
+    max_discount_cap: float | None = None
+    min_order_value: float
+    usage_count: int
+    usage_limit: int
+    per_customer_limit: int
+    utilization_pct: float
+    expires_at: str
+    is_active: bool
+    is_eligible_now: bool
+    status_flag: Literal[
+        "active", "near_limit", "exhausted", "expired", "inactive", "high_discount"
+    ]
+
+
+class AdminPriceChangeRow(BaseModel):
+    audit_log_id: int
+    mess_id: int | None = None
+    mess_name: str
+    thali_name: str
+    old_price: float
+    new_price: float
+    change_pct: float
+    action: str
+    created_at: str
+
+
+class AdminPricingMonitorResponse(BaseModel):
+    region: AdminRegionConfigResponse
+    thalis: list[AdminPricingThaliRow]
+    coupons: list[AdminPricingCouponRow]
+    recent_price_changes: list[AdminPriceChangeRow]
+
+
+class AdminComplaintResponse(BaseModel):
+    id: int
+    mess_id: int
+    mess_name: str
+    mess_locality: str
+    customer_id: int
+    customer_name: str
+    category: str
+    description: str
+    status: ComplaintStatus
+    owner_response: str | None = None
+    admin_notes: str | None = None
+    created_at: str
+    resolved_at: str | None = None
+
+
+class AdminComplaintUpdatePayload(BaseModel):
+    status: ComplaintStatus
+    admin_notes: str | None = Field(default=None, max_length=1000)
+
+
+class AdminBroadcastPayload(BaseModel):
+    title: str = Field(min_length=2, max_length=160)
+    body: str = Field(min_length=2, max_length=2000)
+    notification_type: str = Field(default="admin_broadcast", max_length=60)
+    owner_ids: list[int] | None = None
+    verified_only: bool = False
+
+
+class AdminBroadcastResponse(BaseModel):
+    recipients_count: int
+    notified_owner_ids: list[int]
+    notification_type: str
+    title: str
+    created_at: str
+
+
+class AdminAnomalyItem(BaseModel):
+    id: str
+    alert_type: Literal[
+        "price_spike",
+        "price_drop",
+        "review_burst",
+        "duplicate_review",
+        "coupon_abuse",
+        "complaint_cluster",
+    ]
+    severity: Literal["high", "medium", "low"]
+    mess_id: int
+    mess_name: str
+    category: str
+    title: str
+    description: str
+    detected_at: str
+    evidence: dict[str, Any]
+
+
+class AdminAnomalySummary(BaseModel):
+    total: int
+    high: int
+    medium: int
+    low: int
+    by_type: dict[str, int]
+
+
+class AdminAnomaliesResponse(BaseModel):
+    region: AdminRegionConfigResponse
+    summary: AdminAnomalySummary
+    anomalies: list[AdminAnomalyItem]
+    complaint_categories: list[AdminComplaintCategorySummary]

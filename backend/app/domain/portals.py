@@ -21,6 +21,7 @@ from app.db.models import (
     UserRole,
     VerifiedVisit,
 )
+from app.domain.geo import GeoRepository
 
 
 @dataclass(frozen=True)
@@ -148,7 +149,13 @@ class PortalSummaryService:
                 mess_count=0,
                 open_complaint_count=0,
             )
-        mess_ids = list(self._db.scalars(select(Mess.id).where(Mess.region_id == region.id)).all())
+        distances = GeoRepository(self._db).find_messes_within_radius(
+            center_lat=region.center_lat,
+            center_lng=region.center_lng,
+            radius_km=region.radius_km,
+            region_id=None,
+        )
+        mess_ids = [item.mess.id for item in distances]
         return AdminSummary(
             user_id=admin.id,
             role=admin.role,
