@@ -34,53 +34,53 @@ export function CompareDrawer({
       role="dialog"
       aria-modal="true"
       aria-label="Coupon-aware mess comparison"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/45 backdrop-blur-[2px] md:items-center md:p-6"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-[2px] md:items-center md:p-6"
     >
-      <div className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl border border-border bg-canvas shadow-warm-md md:rounded-3xl">
-        <div className="flex items-center justify-between gap-3 border-b border-border bg-surface px-5 py-4">
-          <div>
-            <h2 className="text-lg font-bold text-ink">
+      <div className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-2xl border border-border bg-surface shadow-warm-md md:rounded-2xl">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-4 py-3.5 sm:px-5">
+          <div className="min-w-0">
+            <h2 className="truncate text-[17px] font-extrabold text-ink">
               Coupon-Aware Comparison
             </h2>
-            <p className="text-xs text-ink-muted">
-              Side-by-side Effective Price, verified items, ratings, and coupon rules
+            <p className="truncate text-xs text-ink-muted">
+              Side-by-side Effective Price, verified Menu Items &amp; ratings
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {messes.length > 0 && (
               <button
                 type="button"
                 onClick={onClear}
-                className="rounded-full border border-border px-3 py-1.5 text-xs font-semibold text-ink-muted hover:bg-surface-warm hover:text-ink"
+                className="min-h-[40px] rounded-lg border border-border px-3 text-xs font-bold text-ink-muted hover:bg-surface-muted hover:text-ink"
               >
-                Clear all
+                Clear
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
               aria-label="Close comparison"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-surface-warm text-ink hover:bg-border"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-surface-muted text-ink hover:bg-border"
             >
               <X size={18} weight="bold" aria-hidden="true" />
             </button>
           </div>
         </div>
 
-        <div className="overflow-y-auto p-4 sm:p-5">
+        <div className="flex-1 overflow-y-auto p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-5">
           {loading ? (
             <div className="grid gap-3 sm:grid-cols-2">
               {[1, 2].map((idx) => (
-                <div key={idx} className="h-64 animate-pulse rounded-2xl bg-surface-warm" />
+                <div key={idx} className="h-64 animate-pulse rounded-2xl bg-surface-muted" />
               ))}
             </div>
           ) : error ? (
-            <div className="rounded-2xl border border-terracotta-border bg-terracotta-soft p-4 text-sm text-ink-display">
+            <div className="rounded-xl border border-brand-border bg-brand-soft p-4 text-sm font-medium text-ink">
               {error}
             </div>
           ) : messes.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-border-strong bg-surface p-8 text-center text-sm text-ink-muted">
-              Select two or more messes to compare Effective Prices side by side.
+            <div className="rounded-2xl border border-dashed border-border-strong bg-surface-subtle p-8 text-center text-sm text-ink-muted">
+              Select two or more Messes to compare Effective Prices side by side.
             </div>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -93,42 +93,44 @@ export function CompareDrawer({
                 return (
                   <article
                     key={mess.id}
-                    className={`flex flex-col rounded-2xl border bg-surface p-4 shadow-warm-sm ${
-                      isWinner ? "border-terracotta ring-1 ring-terracotta/40" : "border-border"
+                    className={`flex flex-col rounded-2xl border bg-surface p-4 ${
+                      isWinner ? "border-veg ring-1 ring-veg/40" : "border-border"
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         {isWinner && (
-                          <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-veg-soft px-2 py-0.5 text-[10px] font-bold text-veg">
+                          <span className="mb-1.5 inline-flex items-center gap-1 rounded-md bg-veg px-2 py-0.5 text-[10px] font-bold text-white">
                             <CheckCircle size={12} weight="fill" aria-hidden="true" />
                             Lowest Effective Price
                           </span>
                         )}
-                        <h3 className="truncate text-base font-bold text-ink">{mess.name}</h3>
-                        <p className="text-xs text-ink-muted">{mess.signatureThaliName}</p>
+                        <h3 className="truncate text-[16px] font-extrabold text-ink">{mess.name}</h3>
+                        <p className="truncate text-xs text-ink-muted">{mess.signatureThaliName}</p>
                       </div>
                       <button
                         type="button"
                         onClick={() => onRemove(mess.id)}
                         aria-label={`Remove ${mess.name} from comparison`}
-                        className="rounded-full p-1 text-ink-muted hover:bg-surface-warm hover:text-ink"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-muted hover:text-ink"
                       >
-                        <X size={14} weight="bold" aria-hidden="true" />
+                        <X size={15} weight="bold" aria-hidden="true" />
                       </button>
                     </div>
 
-                    <div className="mt-3 rounded-xl bg-surface-warm p-3 tabular-nums">
+                    <div className="mt-3 rounded-xl bg-surface-subtle p-3 tabular-nums">
                       <div className="flex items-baseline justify-between text-xs text-ink-muted">
                         <span>Original Price</span>
                         <span className={hasDiscount ? "line-through" : "font-semibold text-ink"}>
                           {formatCurrency(mess.pricing.originalPrice)}
                         </span>
                       </div>
-                      <div className="mt-1 flex items-baseline justify-between text-xs text-terracotta">
+                      <div className="mt-1 flex items-baseline justify-between text-xs text-brand">
                         <span>Coupon Discount</span>
                         <span className="font-bold">
-                          {hasDiscount ? `−${formatCurrency(mess.pricing.discountAmount)}` : formatCurrency(0)}
+                          {hasDiscount
+                            ? `−${formatCurrency(mess.pricing.discountAmount)}`
+                            : formatCurrency(0)}
                         </span>
                       </div>
                       <div className="mt-2 flex items-baseline justify-between border-t border-border pt-2">
@@ -140,9 +142,9 @@ export function CompareDrawer({
                     </div>
 
                     {mess.pricing.appliedCoupon && (
-                      <div className="mt-2.5 flex items-center gap-1.5 rounded-lg bg-terracotta-soft px-2.5 py-1.5 text-[11px] font-semibold text-ink-display">
-                        <Tag size={13} weight="fill" className="text-terracotta" aria-hidden="true" />
-                        <span className="font-mono font-bold text-terracotta">
+                      <div className="mt-2.5 flex items-center gap-1.5 rounded-lg border border-dashed border-brand-border bg-brand-soft px-2.5 py-1.5 text-[11px] font-semibold text-ink">
+                        <Tag size={13} weight="fill" className="shrink-0 text-brand" aria-hidden="true" />
+                        <span className="font-mono font-bold text-brand">
                           {mess.pricing.appliedCoupon.code}
                         </span>
                         <span className="truncate">{mess.pricing.appliedCoupon.title}</span>
@@ -152,9 +154,9 @@ export function CompareDrawer({
                     {mess.pricing.rejectedCoupons.map((rc) => (
                       <div
                         key={rc.code}
-                        className="mt-1.5 flex items-center justify-between gap-2 rounded-lg bg-canvas px-2.5 py-1 text-[11px] text-ink-muted"
+                        className="mt-1.5 flex items-center justify-between gap-2 rounded-lg bg-surface-muted px-2.5 py-1 text-[11px] text-ink-muted"
                       >
-                        <span className="inline-flex items-center gap-1 font-mono font-semibold">
+                        <span className="inline-flex shrink-0 items-center gap-1 font-mono font-bold">
                           <WarningCircle size={12} aria-hidden="true" />
                           {rc.code}
                         </span>
@@ -164,21 +166,21 @@ export function CompareDrawer({
 
                     <dl className="mt-3 space-y-1.5 border-t border-border pt-3 text-xs tabular-nums">
                       <div className="flex justify-between">
-                        <dt className="text-ink-muted">Verified items</dt>
+                        <dt className="text-ink-muted">Verified Menu Items</dt>
                         <dd className="font-bold text-ink">{mess.verifiedItemCount} items</dd>
                       </div>
                       <div className="flex justify-between">
                         <dt className="text-ink-muted">Distance</dt>
                         <dd className="inline-flex items-center gap-1 font-semibold text-ink">
-                          <MapPin size={12} weight="fill" className="text-terracotta" aria-hidden="true" />
+                          <MapPin size={12} weight="fill" className="text-brand" aria-hidden="true" />
                           {formatDistance(mess.distanceMeters)}
                         </dd>
                       </div>
                       <div className="flex justify-between">
-                        <dt className="text-ink-muted">Rating</dt>
-                        <dd className="inline-flex items-center gap-1 font-semibold text-ink">
-                          <Star size={12} weight="fill" className="text-amber" aria-hidden="true" />
-                          {mess.ratings.overall.toFixed(1)} ({mess.ratings.reviewCount})
+                        <dt className="text-ink-muted">Verified Rating</dt>
+                        <dd className="inline-flex items-center gap-1 rounded bg-veg px-1.5 py-0.5 text-[11px] font-bold text-white">
+                          {mess.ratings.overall.toFixed(1)}
+                          <Star size={10} weight="fill" aria-hidden="true" />
                         </dd>
                       </div>
                       <div className="flex justify-between">
@@ -198,13 +200,13 @@ export function CompareDrawer({
                     <div className="mt-4 flex gap-2">
                       <Link
                         href={`/messes/${mess.id}`}
-                        className="flex-1 rounded-full border border-border py-2 text-center text-xs font-semibold text-ink hover:bg-surface-warm"
+                        className="flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-border text-xs font-bold text-ink hover:bg-surface-muted"
                       >
                         Details
                       </Link>
                       <Link
                         href={`/messes/${mess.id}/menu`}
-                        className="flex-1 rounded-full bg-terracotta py-2 text-center text-xs font-bold text-white hover:bg-terracotta-dark"
+                        className="flex min-h-[44px] flex-1 items-center justify-center rounded-xl bg-brand text-xs font-bold text-white hover:bg-brand-dark"
                       >
                         Menu
                       </Link>
