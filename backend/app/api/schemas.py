@@ -1,8 +1,18 @@
 from datetime import date, datetime
+from decimal import Decimal
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from app.db.models import DietaryPreference, OtpPurpose, SubscriptionPlan, UserRole
+from app.db.models import (
+    ComplaintStatus,
+    DietaryPreference,
+    DiscountType,
+    MealSlotType,
+    OtpPurpose,
+    SubscriptionPlan,
+    UserRole,
+)
 
 
 class OtpRequestPayload(BaseModel):
@@ -366,3 +376,381 @@ class ComplaintResponse(BaseModel):
     admin_notes: str | None = None
     created_at: datetime
     resolved_at: datetime | None = None
+
+
+# ----------------------------------------------------------------------
+# Mess Owner Portal & AI Command Assistant (#5)
+# ----------------------------------------------------------------------
+
+
+class OwnerMessResponse(BaseModel):
+    id: int
+    slug: str
+    name: str
+    locality: str
+    address: str
+    timings: str
+    closes_at: str
+    is_open: bool
+    is_verified: bool
+    verification_status: str
+    pending_proposal_count: int
+    open_complaint_count: int
+    low_stock_count: int
+
+
+class OwnerAITextCommandPayload(BaseModel):
+    mess_id: int
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class ProposalResponse(BaseModel):
+    id: int
+    mess_id: int
+    mess_name: str
+    owner_id: int
+    source_type: str
+    raw_command: str
+    detected_action: str
+    payload_json: dict[str, Any]
+    before_state_json: dict[str, Any]
+    after_state_json: dict[str, Any]
+    uncertainty_flags_json: list[str]
+    status: str
+    created_at: str
+    reviewed_at: str | None = None
+
+
+class OwnerAICommandResponse(BaseModel):
+    source_type: str
+    raw_command: str
+    extracted_text: str
+    language: str
+    detected_action: str
+    is_mutation: bool
+    confidence: float
+    provider: str
+    uncertainty_flags: list[str]
+    proposal: ProposalResponse | None = None
+    answer: str | None = None
+    analytics_snapshot: dict[str, Any] | None = None
+
+
+class ProposalApprovePayload(BaseModel):
+    edited_payload: dict[str, Any] | None = None
+
+
+class ProposalRejectPayload(BaseModel):
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class AuditLogResponse(BaseModel):
+    id: int
+    actor_id: int
+    actor_name: str
+    mess_id: int | None = None
+    mess_name: str | None = None
+    action: str
+    entity_type: str
+    entity_id: str
+    before_state_json: dict[str, Any]
+    after_state_json: dict[str, Any]
+    created_at: str
+
+
+class ProposalApproveResponse(BaseModel):
+    proposal: ProposalResponse
+    audit_log: AuditLogResponse
+    notifications_sent: int
+
+
+class ProposalRejectResponse(BaseModel):
+    proposal: ProposalResponse
+    audit_log: AuditLogResponse
+
+
+class MessClosurePayload(BaseModel):
+    is_open: bool
+    reason: str | None = Field(default=None, max_length=300)
+
+
+class MessClosureResponse(BaseModel):
+    mess_id: int
+    name: str
+    is_open: bool
+    reason: str | None = None
+
+
+class OwnerMenuItemCreatePayload(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    dietary_preference: DietaryPreference = DietaryPreference.VEG
+    quantity_note: str | None = Field(default=None, max_length=120)
+    is_available: bool = True
+
+
+class OwnerMenuItemUpdatePayload(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    dietary_preference: DietaryPreference | None = None
+    quantity_note: str | None = Field(default=None, max_length=120)
+    is_available: bool | None = None
+
+
+class OwnerMenuItemResponse(BaseModel):
+    id: int
+    mess_id: int
+    name: str
+    dietary_preference: str
+    quantity_note: str | None = None
+    is_available: bool
+
+
+class OwnerThaliCreatePayload(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    dietary_preference: DietaryPreference = DietaryPreference.VEG
+    original_price: Decimal = Field(gt=0)
+    description: str | None = Field(default=None, max_length=1000)
+    is_available: bool = True
+    is_signature: bool = False
+
+
+class OwnerThaliUpdatePayload(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=160)
+    dietary_preference: DietaryPreference | None = None
+    original_price: Decimal | None = Field(default=None, gt=0)
+    description: str | None = Field(default=None, max_length=1000)
+    is_available: bool | None = None
+    is_signature: bool | None = None
+
+
+class OwnerThaliResponse(BaseModel):
+    id: int
+    mess_id: int
+    name: str
+    dietary_preference: str
+    original_price: float
+    description: str | None = None
+    is_available: bool
+    is_signature: bool
+
+
+class OwnerWeeklyMenuUpsertPayload(BaseModel):
+    day_of_week: int = Field(ge=0, le=6)
+    meal_slot: MealSlotType
+    time_window: str = Field(min_length=2, max_length=60)
+    dietary_preference: DietaryPreference = DietaryPreference.VEG
+    items_summary: list[str] = Field(min_length=1)
+    thali_id: int | None = None
+    quantity_note: str | None = Field(default=None, max_length=200)
+
+
+class OwnerWeeklyMenuResponse(BaseModel):
+    id: int
+    mess_id: int
+    thali_id: int | None = None
+    day_of_week: int
+    meal_slot: str
+    time_window: str
+    dietary_preference: str
+    items_summary: list[str]
+    quantity_note: str | None = None
+
+
+class OwnerCouponCreatePayload(BaseModel):
+    code: str = Field(min_length=3, max_length=40)
+    title: str = Field(min_length=2, max_length=160)
+    discount_type: DiscountType
+    discount_value: Decimal = Field(gt=0)
+    min_order_value: Decimal = Field(default=Decimal("0.00"), ge=0)
+    max_discount_cap: Decimal | None = Field(default=None, gt=0)
+    applicable_categories: list[str] = Field(default_factory=list)
+    expires_at: datetime | None = None
+    usage_limit: int = Field(default=100, ge=1)
+    per_customer_limit: int = Field(default=1, ge=1)
+    is_active: bool = True
+
+
+class OwnerCouponUpdatePayload(BaseModel):
+    title: str | None = Field(default=None, min_length=2, max_length=160)
+    is_active: bool | None = None
+    usage_limit: int | None = Field(default=None, ge=1)
+    expires_at: datetime | None = None
+
+
+class OwnerCouponResponse(BaseModel):
+    id: int
+    mess_id: int
+    code: str
+    title: str
+    discount_type: str
+    discount_value: float
+    max_discount_cap: float | None = None
+    min_order_value: float
+    applicable_categories: list[str]
+    starts_at: str | None = None
+    expires_at: str
+    usage_count: int
+    usage_limit: int
+    per_customer_limit: int
+    is_active: bool
+
+
+class InventoryItemCreatePayload(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    quantity: float = Field(ge=0)
+    unit: str = Field(min_length=1, max_length=32)
+    reorder_threshold: float = Field(default=0.0, ge=0)
+
+
+class InventoryItemUpdatePayload(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    quantity: float | None = Field(default=None, ge=0)
+    unit: str | None = Field(default=None, min_length=1, max_length=32)
+    reorder_threshold: float | None = Field(default=None, ge=0)
+
+
+class InventoryItemResponse(BaseModel):
+    id: int
+    mess_id: int
+    name: str
+    quantity: float
+    unit: str
+    reorder_threshold: float
+    is_low_stock: bool
+    updated_at: str
+
+
+class InventoryListResponse(BaseModel):
+    items: list[InventoryItemResponse]
+    low_stock_count: int
+
+
+class DailyExpenseCreatePayload(BaseModel):
+    category: str = Field(min_length=2, max_length=80)
+    amount: Decimal = Field(gt=0)
+    expense_date: date | None = None
+    note: str | None = Field(default=None, max_length=255)
+
+
+class DailyExpenseResponse(BaseModel):
+    id: int
+    mess_id: int
+    category: str
+    amount: float
+    note: str | None = None
+    expense_date: str
+    created_at: str
+
+
+class DailyExpenseListResponse(BaseModel):
+    total_amount: float
+    days: int
+    items: list[DailyExpenseResponse]
+
+
+class OwnerSubscriptionResponse(BaseModel):
+    id: int
+    customer_id: int
+    customer_name: str
+    mess_id: int
+    thali_id: int
+    thali_name: str
+    plan_type: str
+    status: str
+    start_date: str
+    end_date: str
+    price_per_cycle: float
+    created_at: str
+
+
+class OwnerOrderResponse(BaseModel):
+    id: int
+    customer_id: int
+    customer_name: str
+    mess_id: int
+    thali_id: int
+    thali_name: str
+    original_price: float
+    discount_amount: float
+    final_price: float
+    status: str
+    payment_status: str
+    created_at: str
+
+
+class OwnerComplaintResponse(BaseModel):
+    id: int
+    customer_id: int
+    customer_name: str
+    mess_id: int
+    mess_name: str
+    category: str
+    description: str
+    status: str
+    owner_response: str | None = None
+    admin_notes: str | None = None
+    created_at: str
+    resolved_at: str | None = None
+
+
+class OwnerComplaintRespondPayload(BaseModel):
+    owner_response: str = Field(min_length=2, max_length=2000)
+    status: ComplaintStatus | None = None
+
+
+class AnalyticsThaliRow(BaseModel):
+    thali_id: int
+    name: str
+    order_count: int
+    revenue: float
+    original_price: float
+    is_available: bool
+
+
+class AnalyticsDailyPoint(BaseModel):
+    date: str
+    label: str
+    revenue: float
+    orders: int
+    expenses: float
+
+
+class AnalyticsComplaintStatusPoint(BaseModel):
+    status: str
+    count: int
+
+
+class AnalyticsRatingAxes(BaseModel):
+    taste: float
+    hygiene: float
+    quantity: float
+    affordability: float
+
+
+class OwnerAnalyticsResponse(BaseModel):
+    mess_id: int | None = None
+    scope_name: str
+    today_revenue: float
+    weekly_revenue: float
+    monthly_revenue: float
+    total_orders: int
+    completed_orders: int
+    cancelled_orders: int
+    most_ordered_thali: AnalyticsThaliRow | None = None
+    least_ordered_thali: AnalyticsThaliRow | None = None
+    thali_breakdown: list[AnalyticsThaliRow]
+    coupon_redemptions_count: int
+    coupon_discount_total: float
+    average_rating: float
+    review_count: int
+    rating_axes: AnalyticsRatingAxes
+    active_subscriptions_count: int
+    subscription_revenue_estimate: float
+    total_complaints: int
+    open_complaints: int
+    resolved_complaints: int
+    total_expenses_30d: float
+    net_estimated_margin_30d: float
+    low_stock_count: int
+    pending_proposals_count: int
+    daily_revenue_series: list[AnalyticsDailyPoint]
+    complaint_status_series: list[AnalyticsComplaintStatusPoint]
