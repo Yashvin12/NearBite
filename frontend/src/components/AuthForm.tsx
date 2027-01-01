@@ -71,9 +71,9 @@ export function AuthForm() {
               setMode(tab);
               setError(null);
             }}
-            className={`rounded-xl py-2 text-xs font-bold transition-colors ${
+            className={`min-h-[40px] rounded-lg text-xs font-bold transition-colors ${
               mode === tab
-                ? "bg-surface text-terracotta shadow-warm-sm"
+                ? "bg-surface text-brand shadow-warm-sm"
                 : "text-ink-muted hover:text-ink"
             }`}
           >
@@ -195,7 +195,7 @@ export function AuthForm() {
         <button
           type="submit"
           disabled={busy || preview}
-          className="w-full rounded-full bg-terracotta py-3 text-sm font-bold text-white shadow-cta transition-colors hover:bg-terracotta-dark disabled:opacity-50"
+          className="min-h-[48px] w-full rounded-xl bg-brand text-sm font-bold text-white transition-colors hover:bg-brand-dark disabled:opacity-50"
         >
           {busy ? "Please wait..." : mode === "login" ? "Sign in" : "Create account"}
         </button>

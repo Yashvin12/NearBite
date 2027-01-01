@@ -87,7 +87,7 @@ export function AuthStatusBar() {
           <Link
             key={link.href}
             href={link.href}
-            className="rounded-full border border-border bg-canvas px-3 py-1.5 text-xs font-semibold text-ink-display hover:border-terracotta-border hover:bg-terracotta-soft hover:text-terracotta"
+            className="inline-flex min-h-[40px] items-center rounded-lg border border-border bg-surface-subtle px-3 text-xs font-bold text-ink hover:border-brand-border hover:bg-brand-soft hover:text-brand"
           >
             {link.label}
           </Link>

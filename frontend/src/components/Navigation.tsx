@@ -6,17 +6,23 @@ import {
   Heart,
   House,
   MagnifyingGlass,
-  Receipt,
   Storefront,
   UserCircle,
 } from "@phosphor-icons/react";
 import { useNearBite } from "@/components/NearBiteProvider";
 
-const NAV_ITEMS = [
+const MOBILE_NAV_ITEMS = [
   { href: "/", label: "Home", icon: House },
   { href: "/search", label: "Search", icon: MagnifyingGlass },
   { href: "/messes", label: "Messes", icon: Storefront },
-  { href: "/orders", label: "Orders", icon: Receipt },
+  { href: "/saved", label: "Saved", icon: Heart },
+  { href: "/account", label: "Account", icon: UserCircle },
+] as const;
+
+const DESKTOP_NAV_ITEMS = [
+  { href: "/", label: "Home", icon: House },
+  { href: "/search", label: "Search", icon: MagnifyingGlass },
+  { href: "/messes", label: "Messes", icon: Storefront },
   { href: "/saved", label: "Saved", icon: Heart },
 ] as const;
 
@@ -27,35 +33,39 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Primary mobile navigation"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-md md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/98 px-1 pb-[max(0.375rem,env(safe-area-inset-bottom))] pt-0 shadow-bar backdrop-blur-md md:hidden"
     >
-      <div className="mx-auto grid max-w-md grid-cols-5 gap-1">
-        {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+      <div className="mx-auto grid max-w-md grid-cols-5">
+        {MOBILE_NAV_ITEMS.map(({ href, label, icon: Icon }) => {
           const isActive =
             href === "/" ? pathname === "/" : pathname.startsWith(href);
           return (
             <Link
               key={href}
               href={href}
-              className={`relative flex flex-col items-center gap-0.5 rounded-2xl py-2 text-[11px] font-semibold transition-colors ${
-                isActive
-                  ? "bg-terracotta-soft text-terracotta"
-                  : "text-ink-muted hover:text-ink"
+              className={`relative flex min-h-[52px] flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                isActive ? "text-brand" : "text-ink-muted hover:text-ink"
               }`}
             >
-              <div className="relative">
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-3 top-0 h-[2.5px] rounded-b-full bg-brand"
+                />
+              )}
+              <span className="relative flex h-6 w-6 items-center justify-center">
                 <Icon
                   size={22}
                   weight={isActive ? "fill" : "regular"}
                   aria-hidden="true"
                 />
                 {href === "/saved" && savedIds.length > 0 && (
-                  <span className="absolute -right-2 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-terracotta px-1 text-[9px] font-bold text-white tabular-nums">
+                  <span className="absolute -right-2.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[9px] font-bold text-white tabular-nums">
                     {savedIds.length}
                   </span>
                 )}
-              </div>
-              <span>{label}</span>
+              </span>
+              <span className="leading-none">{label}</span>
             </Link>
           );
         })}
@@ -70,27 +80,27 @@ export function DesktopNav() {
 
   return (
     <div className="hidden items-center gap-1 md:flex">
-      {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+      {DESKTOP_NAV_ITEMS.map(({ href, label, icon: Icon }) => {
         const isActive =
           href === "/" ? pathname === "/" : pathname.startsWith(href);
         return (
           <Link
             key={href}
             href={href}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition-colors ${
+            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-sm font-semibold whitespace-nowrap transition-colors ${
               isActive
-                ? "bg-terracotta-soft text-terracotta"
-                : "text-ink-muted hover:bg-surface-warm hover:text-ink"
+                ? "bg-brand-soft text-brand"
+                : "text-ink-muted hover:bg-surface-muted hover:text-ink"
             }`}
           >
             <Icon
-              size={17}
+              size={18}
               weight={isActive ? "fill" : "regular"}
               aria-hidden="true"
             />
             <span>{label}</span>
             {href === "/saved" && savedIds.length > 0 && (
-              <span className="ml-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-terracotta px-1.5 text-[11px] font-bold text-white tabular-nums">
+              <span className="ml-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1.5 text-[11px] font-bold text-white tabular-nums">
                 {savedIds.length}
               </span>
             )}
@@ -100,13 +110,13 @@ export function DesktopNav() {
       <Link
         href="/account"
         aria-label="Account and team portals"
-        className={`ml-1 inline-flex h-10 w-10 items-center justify-center rounded-full border transition-colors ${
+        className={`ml-1 inline-flex h-11 w-11 items-center justify-center rounded-full border transition-colors ${
           pathname.startsWith("/account")
-            ? "border-terracotta-border bg-terracotta-soft text-terracotta"
-            : "border-border bg-surface text-ink hover:border-border-strong"
+            ? "border-brand-border bg-brand-soft text-brand"
+            : "border-border bg-surface text-ink hover:border-border-strong hover:bg-surface-muted"
         }`}
       >
-        <UserCircle size={22} weight="regular" aria-hidden="true" />
+        <UserCircle size={22} weight={pathname.startsWith("/account") ? "fill" : "regular"} aria-hidden="true" />
       </Link>
     </div>
   );
