@@ -871,7 +871,7 @@ class AdminMessResponse(BaseModel):
     phone: str
     is_open: bool
     is_verified: bool
-    verification_status: str
+    verification_status: VerificationStatus
     thali_count: int
     veg_thali_count: int
     affordable_veg_thali_count: int
@@ -952,7 +952,7 @@ class AdminPricingThaliRow(BaseModel):
     mess_id: int
     mess_name: str
     locality: str
-    dietary_preference: str
+    dietary_preference: DietaryPreference
     original_price: float
     effective_price: float
     discount_amount: float
@@ -969,7 +969,7 @@ class AdminPricingCouponRow(BaseModel):
     mess_name: str
     code: str
     title: str
-    discount_type: str
+    discount_type: DiscountType
     discount_value: float
     max_discount_cap: float | None = None
     min_order_value: float
@@ -980,7 +980,9 @@ class AdminPricingCouponRow(BaseModel):
     expires_at: str
     is_active: bool
     is_eligible_now: bool
-    status_flag: str
+    status_flag: Literal[
+        "active", "near_limit", "exhausted", "expired", "inactive", "high_discount"
+    ]
 
 
 class AdminPriceChangeRow(BaseModel):
@@ -1011,7 +1013,7 @@ class AdminComplaintResponse(BaseModel):
     customer_name: str
     category: str
     description: str
-    status: str
+    status: ComplaintStatus
     owner_response: str | None = None
     admin_notes: str | None = None
     created_at: str
@@ -1041,7 +1043,14 @@ class AdminBroadcastResponse(BaseModel):
 
 class AdminAnomalyItem(BaseModel):
     id: str
-    alert_type: str
+    alert_type: Literal[
+        "price_spike",
+        "price_drop",
+        "review_burst",
+        "duplicate_review",
+        "coupon_abuse",
+        "complaint_cluster",
+    ]
     severity: Literal["high", "medium", "low"]
     mess_id: int
     mess_name: str

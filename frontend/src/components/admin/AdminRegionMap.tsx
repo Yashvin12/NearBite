@@ -26,6 +26,7 @@ export function AdminRegionMap({ mapData }: { mapData: AdminMapData | null }) {
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
 
   const [showMesses, setShowMesses] = useState(true);
+  const [activeOnly, setActiveOnly] = useState(false);
   const [showAffordableZones, setShowAffordableZones] = useState(true);
   const [showDemandDensity, setShowDemandDensity] = useState(true);
   const [showUnderserved, setShowUnderserved] = useState(true);
@@ -56,6 +57,22 @@ export function AdminRegionMap({ mapData }: { mapData: AdminMapData | null }) {
     };
   }, [mapData]);
 
+  // Fit bounds only when the region geometry changes, never on layer toggles.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapData) return;
+    const { region } = mapData;
+    const bounds = L.circle([region.center_lat, region.center_lng], {
+      radius: region.radius_km * 1000,
+    }).getBounds();
+    map.fitBounds(bounds, { padding: [24, 24], maxZoom: 14 });
+  }, [
+    mapData?.region.id,
+    mapData?.region.center_lat,
+    mapData?.region.center_lng,
+    mapData?.region.radius_km,
+  ]);
+
   useEffect(() => {
     const map = mapRef.current;
     const group = layerGroupRef.current;
@@ -66,7 +83,7 @@ export function AdminRegionMap({ mapData }: { mapData: AdminMapData | null }) {
     const { region, messes, affordable_zones, demand_density, underserved_areas } = mapData;
 
     // Region center & configurable radius boundary
-    const boundary = L.circle([region.center_lat, region.center_lng], {
+    L.circle([region.center_lat, region.center_lng], {
       radius: region.radius_km * 1000,
       color: "#B84A27",
       weight: 2,
@@ -75,7 +92,6 @@ export function AdminRegionMap({ mapData }: { mapData: AdminMapData | null }) {
       fillOpacity: 0.04,
       dashArray: "8 6",
     }).addTo(group);
-    map.fitBounds(boundary.getBounds(), { padding: [24, 24], maxZoom: 14 });
 
     const centerIcon = L.divIcon({
       className: "",
@@ -136,8 +152,8 @@ export function AdminRegionMap({ mapData }: { mapData: AdminMapData | null }) {
           color: stroke,
           weight: 2,
           dashArray: "5 5",
-          fillColor: "#FEF3C7",
-          fillOpacity: 0.35,
+          fillColor: "#F8EAE3",
+          fillOpacity: 0.42,
         })
           .bindPopup(
             `<div style="font-family:inherit;font-size:12px;color:#2B1B14;min-width:180px;"><strong>Underserved Area: ${escapeHtml(area.locality)}</strong><br/><span style="color:${stroke};font-weight:700;text-transform:uppercase;">${escapeHtml(area.severity)} priority</span><br/>${escapeHtml(area.reason)}<br/>Active messes: ${area.active_mess_count} · Affordable Veg Thalis: ${area.affordable_veg_thali_count}</div>`,
@@ -146,7 +162,7 @@ export function AdminRegionMap({ mapData }: { mapData: AdminMapData | null }) {
 
         const flagIcon = L.divIcon({
           className: "",
-          html: `<div style="display:inline-flex;align-items:center;justify-content:center;padding:2px 7px;border-radius:9999px;background:#FEF3C7;color:#92400E;border:1.5px solid ${stroke};font-size:10px;font-weight:800;white-space:nowrap;">Gap: ${escapeHtml(area.locality)}</div>`,
+          html: `<div style="display:inline-flex;align-items:center;justify-content:center;padding:2px 7px;border-radius:9999px;background:#F8EAE3;color:#592A18;border:1.5px solid ${stroke};font-size:10px;font-weight:800;white-space:nowrap;">Gap: ${escapeHtml(area.locality)}</div>`,
           iconSize: [110, 20],
           iconAnchor: [55, 10],
         });
@@ -158,30 +174,32 @@ export function AdminRegionMap({ mapData }: { mapData: AdminMapData | null }) {
       }
     }
 
-    // Mess markers
+    // Mess markers (active requires both open and approved verification)
     if (showMesses) {
-      const visibleMesses = highlyRatedOnly
-        ? messes.filter((m) => m.is_highly_rated)
-        : messes;
+      const visibleMesses = messes.filter((m) => {
+        const isActive = m.is_open && m.verification_status === "approved";
+        if (activeOnly && !isActive) return false;
+        if (highlyRatedOnly && !m.is_highly_rated) return false;
+        return true;
+      });
 
       for (const m of visibleMesses) {
-        const bg = !m.is_open
+        const isActive = m.is_open && m.verification_status === "approved";
+        const bg = !isActive
           ? "#ECE3DA"
           : m.is_highly_rated
             ? "#D97706"
             : m.is_affordable
               ? "#1F7A46"
               : "#FFFFFF";
-        const fg = !m.is_open
+        const fg = !isActive
           ? "#78675F"
           : m.is_highly_rated || m.is_affordable
             ? "#FFFFFF"
             : "#2B1B14";
-        const border = !m.is_open
+        const border = !isActive
           ? "#78675F"
-          : m.is_verified
-            ? "#2B1B14"
-            : "#B84A27";
+          : "#2B1B14";
 
         const badgeIcon = L.divIcon({
           className: "",
@@ -224,7 +242,7 @@ export function AdminRegionMap({ mapData }: { mapData: AdminMapData | null }) {
           .addTo(group);
       }
     }
-  }, [mapData, showMesses, showAffordableZones, showDemandDensity, showUnderserved, highlyRatedOnly]);
+  }, [mapData, showMesses, activeOnly, showAffordableZones, showDemandDensity, showUnderserved, highlyRatedOnly]);
 
   if (!mapData) {
     return (
@@ -234,6 +252,7 @@ export function AdminRegionMap({ mapData }: { mapData: AdminMapData | null }) {
 
   const toggles = [
     { label: "Mess pins", active: showMesses, toggle: () => setShowMesses((v) => !v) },
+    { label: "Active only", active: activeOnly, toggle: () => setActiveOnly((v) => !v) },
     {
       label: "Highly rated only (≥ 4.0)",
       active: highlyRatedOnly,

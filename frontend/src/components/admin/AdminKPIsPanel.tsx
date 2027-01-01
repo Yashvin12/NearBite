@@ -216,7 +216,7 @@ export function AdminKPIsPanel({ kpis }: { kpis: AdminKPIs | null }) {
               item={{
                 label: "Redemptions",
                 value: String(offer.total_coupon_redemptions),
-                sub: `${offer.messes_with_active_offers} messes offering deals`,
+                sub: `${offer.messes_with_active_offers} messes with active Coupons`,
               }}
             />
             <KpiCard

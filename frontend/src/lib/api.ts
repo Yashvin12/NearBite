@@ -1334,14 +1334,6 @@ export function fetchOwnerAnalytics(token: string, messId?: number): Promise<Own
 // Regional Admin Portal API (#6)
 // ----------------------------------------------------------------------
 
-export function fetchAdminRegion(token: string): Promise<AdminRegionConfig> {
-  return apiRequest<AdminRegionConfig>(
-    "/api/admin/region",
-    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
-    "Could not load assigned Region",
-  );
-}
-
 export function updateAdminRegionRadius(
   token: string,
   radiusKm: number,

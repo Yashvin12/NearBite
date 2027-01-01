@@ -56,6 +56,7 @@ from app.domain.pricing import PricingEngine, coupon_spec_from_model
 AFFORDABLE_THRESHOLD_INR = Decimal("90.00")
 PRICE_SWING_THRESHOLD_PCT = 25.0
 HIGH_PRICE_SWING_PCT = 40.0
+PRICE_ANOMALY_WINDOW_DAYS = 30
 HIGH_DISCOUNT_THRESHOLD_PCT = 60.0
 REVIEW_BURST_WINDOW_HOURS = 24
 REVIEW_BURST_MIN_COUNT = 3
@@ -92,6 +93,13 @@ def _round_money(value: Decimal | float) -> float:
 def _slugify(value: str) -> str:
     cleaned = re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
     return cleaned or "region"
+
+
+def _csv_safe(value: Any) -> Any:
+    """Neutralize CSV formula injection for spreadsheet consumers."""
+    if isinstance(value, str) and value and value[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{value}"
+    return value
 
 
 def _normalize_comment(text: str) -> str:
@@ -178,15 +186,69 @@ class RegionalAdminService:
             mess_ids=list(mess_by_id.keys()),
         )
 
+    def _region_config(self, region: Region) -> RegionConfigView:
+        return RegionConfigView(
+            id=region.id,
+            name=region.name,
+            center_lat=region.center_lat,
+            center_lng=region.center_lng,
+            radius_km=float(region.radius_km),
+            is_active=region.is_active,
+        )
+
     def _region_dict(self, region: Region) -> dict[str, Any]:
-        return {
-            "id": region.id,
-            "name": region.name,
-            "center_lat": region.center_lat,
-            "center_lng": region.center_lng,
-            "radius_km": float(region.radius_km),
-            "is_active": region.is_active,
-        }
+        return asdict(self._region_config(region))
+
+    def _iter_price_changes(
+        self,
+        scope: _ScopedContext,
+        *,
+        since: datetime | None = None,
+        limit: int | None = None,
+    ) -> list[dict[str, Any]]:
+        if not scope.mess_ids:
+            return []
+        stmt = (
+            select(AuditLog)
+            .where(
+                AuditLog.mess_id.in_(scope.mess_ids),
+                AuditLog.entity_type == "thali",
+            )
+            .order_by(AuditLog.created_at.desc())
+        )
+        if since is not None:
+            stmt = stmt.where(AuditLog.created_at >= since)
+        changes: list[dict[str, Any]] = []
+        for log in self._db.scalars(stmt).all():
+            old_p = _extract_price(log.before_state_json)
+            new_p = _extract_price(log.after_state_json)
+            if old_p is None or new_p is None or old_p <= 0 or old_p == new_p:
+                continue
+            pct = round(((new_p - old_p) / old_p) * 100.0, 1)
+            mess = scope.mess_by_id.get(log.mess_id) if log.mess_id is not None else None
+            if mess is None:
+                continue
+            thali_name = (
+                (log.after_state_json or {}).get("name")
+                or (log.before_state_json or {}).get("name")
+                or f"Thali #{log.entity_id}"
+            )
+            changes.append(
+                {
+                    "audit_log_id": log.id,
+                    "mess_id": mess.id,
+                    "mess_name": mess.name,
+                    "thali_name": str(thali_name),
+                    "old_price": _round_money(old_p),
+                    "new_price": _round_money(new_p),
+                    "change_pct": pct,
+                    "action": log.action,
+                    "created_at": _ensure_utc(log.created_at).isoformat(),
+                }
+            )
+            if limit is not None and len(changes) >= limit:
+                break
+        return changes
 
     def _load_thalis_and_coupons(
         self,
@@ -292,15 +354,7 @@ class RegionalAdminService:
     # ------------------------------------------------------------------
 
     def get_region_config(self, admin: User) -> RegionConfigView:
-        region = self._require_region(admin)
-        return RegionConfigView(
-            id=region.id,
-            name=region.name,
-            center_lat=region.center_lat,
-            center_lng=region.center_lng,
-            radius_km=float(region.radius_km),
-            is_active=region.is_active,
-        )
+        return self._region_config(self._require_region(admin))
 
     def update_region_radius(self, admin: User, *, radius_km: float) -> RegionConfigView:
         if radius_km < MIN_REGION_RADIUS_KM or radius_km > MAX_REGION_RADIUS_KM:
@@ -323,14 +377,7 @@ class RegionalAdminService:
         )
         self._db.commit()
         self._db.refresh(region)
-        return RegionConfigView(
-            id=region.id,
-            name=region.name,
-            center_lat=region.center_lat,
-            center_lng=region.center_lng,
-            radius_km=float(region.radius_km),
-            is_active=region.is_active,
-        )
+        return self._region_config(region)
 
     # ------------------------------------------------------------------
     # 5-Group Verified KPIs (ADR-0005)
@@ -340,7 +387,7 @@ class RegionalAdminService:
         current_time = _ensure_utc(now or utcnow())
         cutoff_7d = current_time - timedelta(days=7)
         cutoff_30d = current_time - timedelta(days=30)
-        expense_cutoff = date.today() - timedelta(days=30)
+        expense_cutoff = current_time.date() - timedelta(days=30)
 
         scope = self._load_scope(admin)
         evals, coupons_by_mess = self._load_thalis_and_coupons(scope, now=current_time)
@@ -882,14 +929,14 @@ class RegionalAdminService:
             active_count = sum(1 for m in group if m["is_open"] and m["is_verified"])
             affordable_veg = sum(m["affordable_veg_thali_count"] for m in group)
 
-            prices = [
+            active_prices = [
                 m["lowest_effective_price"]
                 for m in group
-                if m["lowest_effective_price"] is not None
+                if m["is_open"] and m["is_verified"] and m["lowest_effective_price"] is not None
             ]
-            avg_eff = round(sum(prices) / len(prices), 2) if prices else 0.0
+            avg_eff = round(sum(active_prices) / len(active_prices), 2) if active_prices else 0.0
 
-            if prices and avg_eff <= float(AFFORDABLE_THRESHOLD_INR):
+            if active_prices and avg_eff <= float(AFFORDABLE_THRESHOLD_INR):
                 affordable_zones.append(
                     {
                         "locality": loc_name,
@@ -1051,42 +1098,7 @@ class RegionalAdminService:
                 )
         coupon_rows.sort(key=lambda r: (not r["is_eligible_now"], r["mess_name"], r["code"]))
 
-        recent_changes: list[dict[str, Any]] = []
-        if scope.mess_ids:
-            logs = self._db.scalars(
-                select(AuditLog)
-                .where(
-                    AuditLog.mess_id.in_(scope.mess_ids),
-                    AuditLog.entity_type == "thali",
-                )
-                .order_by(AuditLog.created_at.desc())
-                .limit(30)
-            ).all()
-            for log in logs:
-                old_p = _extract_price(log.before_state_json)
-                new_p = _extract_price(log.after_state_json)
-                if old_p is None or new_p is None or old_p == new_p:
-                    continue
-                pct = round(((new_p - old_p) / old_p) * 100.0, 1) if old_p > 0 else 0.0
-                mess = scope.mess_by_id.get(log.mess_id) if log.mess_id else None
-                thali_name = (
-                    (log.after_state_json or {}).get("name")
-                    or (log.before_state_json or {}).get("name")
-                    or f"Thali #{log.entity_id}"
-                )
-                recent_changes.append(
-                    {
-                        "audit_log_id": log.id,
-                        "mess_id": log.mess_id,
-                        "mess_name": mess.name if mess else "Unknown",
-                        "thali_name": str(thali_name),
-                        "old_price": _round_money(old_p),
-                        "new_price": _round_money(new_p),
-                        "change_pct": pct,
-                        "action": log.action,
-                        "created_at": _ensure_utc(log.created_at).isoformat(),
-                    }
-                )
+        recent_changes = self._iter_price_changes(scope, limit=30)
 
         return {
             "region": self._region_dict(scope.region),
@@ -1305,7 +1317,7 @@ class RegionalAdminService:
         categories = self._count_complaints_by_category(complaints)
 
         if scope.mess_ids:
-            anomalies.extend(self._detect_price_anomalies(scope))
+            anomalies.extend(self._detect_price_anomalies(scope, now=current_time))
             anomalies.extend(self._detect_review_anomalies(scope, now=current_time))
             anomalies.extend(self._detect_coupon_anomalies(scope, now=current_time))
             anomalies.extend(self._detect_complaint_anomalies(scope, complaints))
@@ -1328,51 +1340,35 @@ class RegionalAdminService:
             "complaint_categories": categories,
         }
 
-    def _detect_price_anomalies(self, scope: _ScopedContext) -> list[dict[str, Any]]:
+    def _detect_price_anomalies(
+        self, scope: _ScopedContext, *, now: datetime
+    ) -> list[dict[str, Any]]:
+        cutoff = now - timedelta(days=PRICE_ANOMALY_WINDOW_DAYS)
         alerts: list[dict[str, Any]] = []
-        logs = self._db.scalars(
-            select(AuditLog)
-            .where(
-                AuditLog.mess_id.in_(scope.mess_ids),
-                AuditLog.entity_type == "thali",
-            )
-            .order_by(AuditLog.created_at.desc())
-        ).all()
-        for log in logs:
-            old_p = _extract_price(log.before_state_json)
-            new_p = _extract_price(log.after_state_json)
-            if old_p is None or new_p is None or old_p <= 0 or old_p == new_p:
-                continue
-            pct = round(((new_p - old_p) / old_p) * 100.0, 1)
+        for change in self._iter_price_changes(scope, since=cutoff):
+            pct = change["change_pct"]
             if abs(pct) < PRICE_SWING_THRESHOLD_PCT:
                 continue
-            mess = scope.mess_by_id[log.mess_id] if log.mess_id is not None else None
-            if mess is None:
-                continue
-            thali_name = (
-                (log.after_state_json or {}).get("name")
-                or (log.before_state_json or {}).get("name")
-                or f"Thali #{log.entity_id}"
-            )
             direction = "spike" if pct > 0 else "drop"
             alerts.append(
                 {
-                    "id": f"price-{log.id}",
+                    "id": f"price-{change['audit_log_id']}",
                     "alert_type": "price_spike" if pct > 0 else "price_drop",
                     "severity": "high" if abs(pct) >= HIGH_PRICE_SWING_PCT else "medium",
-                    "mess_id": mess.id,
-                    "mess_name": mess.name,
+                    "mess_id": change["mess_id"],
+                    "mess_name": change["mess_name"],
                     "category": "pricing",
-                    "title": f"Unusual price {direction} at {mess.name}",
+                    "title": f"Unusual price {direction} at {change['mess_name']}",
                     "description": (
-                        f"{thali_name} changed from ₹{old_p:.0f} to ₹{new_p:.0f} ({pct:+.1f}%)."
+                        f"{change['thali_name']} changed from ₹{change['old_price']:.0f} "
+                        f"to ₹{change['new_price']:.0f} ({pct:+.1f}%)."
                     ),
-                    "detected_at": _ensure_utc(log.created_at).isoformat(),
+                    "detected_at": change["created_at"],
                     "evidence": {
-                        "audit_log_id": log.id,
-                        "thali_name": str(thali_name),
-                        "old_price": _round_money(old_p),
-                        "new_price": _round_money(new_p),
+                        "audit_log_id": change["audit_log_id"],
+                        "thali_name": change["thali_name"],
+                        "old_price": change["old_price"],
+                        "new_price": change["new_price"],
                         "change_pct": pct,
                     },
                 }
@@ -1390,14 +1386,14 @@ class RegionalAdminService:
         )
         burst_cutoff = now - timedelta(hours=REVIEW_BURST_WINDOW_HOURS)
         recent_by_mess: dict[int, list[VerifiedReview]] = defaultdict(list)
-        by_comment: dict[str, list[VerifiedReview]] = defaultdict(list)
+        by_comment: dict[tuple[int, str], list[VerifiedReview]] = defaultdict(list)
 
         for r in reviews:
             if _ensure_utc(r.created_at) >= burst_cutoff:
                 recent_by_mess[r.mess_id].append(r)
             norm = _normalize_comment(r.comment or "")
             if len(norm) >= DUPLICATE_REVIEW_MIN_LEN:
-                by_comment[norm].append(r)
+                by_comment[(r.mess_id, norm)].append(r)
 
         for mid, burst in recent_by_mess.items():
             if len(burst) >= REVIEW_BURST_MIN_COUNT:
@@ -1424,15 +1420,15 @@ class RegionalAdminService:
                     }
                 )
 
-        for norm_text, dupes in by_comment.items():
+        for (mid, norm_text), dupes in by_comment.items():
             if len(dupes) < 2:
                 continue
             first = dupes[0]
-            mess = scope.mess_by_id[first.mess_id]
+            mess = scope.mess_by_id[mid]
             latest = max(_ensure_utc(r.created_at) for r in dupes)
             alerts.append(
                 {
-                    "id": f"dup-review-{first.mess_id}-{first.id}",
+                    "id": f"dup-review-{mid}-{first.id}",
                     "alert_type": "duplicate_review",
                     "severity": "medium",
                     "mess_id": mess.id,
@@ -1637,6 +1633,12 @@ class RegionalAdminService:
         fieldnames = [
             "region_name",
             "radius_km",
+            "region_avg_effective_price",
+            "region_total_gmv",
+            "region_active_coupons",
+            "region_avg_rating",
+            "region_open_complaints",
+            "region_underserved_count",
             "mess_id",
             "mess_name",
             "locality",
@@ -1659,38 +1661,46 @@ class RegionalAdminService:
         writer = csv.DictWriter(buffer, fieldnames=fieldnames)
         writer.writeheader()
         for m in map_data["messes"]:
-            writer.writerow(
-                {
-                    "region_name": kpis["region"]["name"],
-                    "radius_km": kpis["region"]["radius_km"],
-                    "mess_id": m["id"],
-                    "mess_name": m["name"],
-                    "locality": m["locality"],
-                    "distance_km": m["distance_km"],
-                    "is_open": m["is_open"],
-                    "verification_status": m["verification_status"],
-                    "is_verified": m["is_verified"],
-                    "thali_count": m["thali_count"],
-                    "veg_thali_count": m["veg_thali_count"],
-                    "lowest_original_price": (
-                        m["lowest_original_price"]
-                        if m["lowest_original_price"] is not None
-                        else ""
-                    ),
-                    "lowest_effective_price": (
-                        m["lowest_effective_price"]
-                        if m["lowest_effective_price"] is not None
-                        else ""
-                    ),
-                    "active_coupon_count": m["active_coupon_count"],
-                    "avg_rating": m["avg_rating"],
-                    "review_count": m["review_count"],
-                    "order_count": m["order_count"],
-                    "visit_count": m["visit_count"],
-                    "open_complaint_count": m["open_complaint_count"],
-                    "anomaly_count": anomaly_counts.get(m["id"], 0),
-                }
-            )
+            row_values = {
+                "region_name": kpis["region"]["name"],
+                "radius_km": kpis["region"]["radius_km"],
+                "region_avg_effective_price": kpis["food"]["avg_effective_price"],
+                "region_total_gmv": kpis["business"]["total_gmv"],
+                "region_active_coupons": kpis["offer"]["active_coupons"],
+                "region_avg_rating": kpis["quality"]["avg_overall_rating"],
+                "region_open_complaints": (
+                    kpis["quality"]["open_complaints"]
+                    + kpis["quality"]["investigating_complaints"]
+                ),
+                "region_underserved_count": len(map_data["underserved_areas"]),
+                "mess_id": m["id"],
+                "mess_name": m["name"],
+                "locality": m["locality"],
+                "distance_km": m["distance_km"],
+                "is_open": m["is_open"],
+                "verification_status": m["verification_status"],
+                "is_verified": m["is_verified"],
+                "thali_count": m["thali_count"],
+                "veg_thali_count": m["veg_thali_count"],
+                "lowest_original_price": (
+                    m["lowest_original_price"]
+                    if m["lowest_original_price"] is not None
+                    else ""
+                ),
+                "lowest_effective_price": (
+                    m["lowest_effective_price"]
+                    if m["lowest_effective_price"] is not None
+                    else ""
+                ),
+                "active_coupon_count": m["active_coupon_count"],
+                "avg_rating": m["avg_rating"],
+                "review_count": m["review_count"],
+                "order_count": m["order_count"],
+                "visit_count": m["visit_count"],
+                "open_complaint_count": m["open_complaint_count"],
+                "anomaly_count": anomaly_counts.get(m["id"], 0),
+            }
+            writer.writerow({k: _csv_safe(v) for k, v in row_values.items()})
         return (
             buffer.getvalue().encode("utf-8"),
             "text/csv; charset=utf-8",

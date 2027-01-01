@@ -166,7 +166,7 @@ def admin_world(db_session: Session) -> dict[str, object]:
         radius_km=20.0,
     )
     far_region = Region(
-        name="Lonavala Zone",
+        name="Lonavala Region",
         center_lat=18.7557,
         center_lng=73.4091,
         radius_km=15.0,
@@ -789,10 +789,10 @@ def test_admin_map_data_and_underserved_areas(
     assert mess_a["lowest_effective_price"] == 80.0
     assert mess_a["active_coupon_count"] == 1
 
-    # Affordable zones include Deccan and Kothrud (both <= ₹90)
+    # Affordable zones only include localities with active verified affordable messes (Deccan yes, Kothrud no)
     zone_names = {z["locality"] for z in data["affordable_zones"]}
     assert "Deccan" in zone_names
-    assert "Kothrud" in zone_names
+    assert "Kothrud" not in zone_names
 
     # Demand density contains Deccan with 2 non-cancelled? Actually 1 completed + 1 cancelled + 1 visit
     demand_by_loc = {d["locality"]: d for d in data["demand_density"]}

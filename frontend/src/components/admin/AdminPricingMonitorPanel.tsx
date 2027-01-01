@@ -74,7 +74,7 @@ export function AdminPricingMonitorPanel({
                     </td>
                     <td className="px-3 py-2.5">
                       {t.applied_coupon_code ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-terracotta-soft px-2 py-0.5 font-mono text-[10px] font-bold text-terracotta">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-terracotta-soft px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums text-terracotta">
                           <Tag size={10} weight="fill" aria-hidden="true" />
                           {t.applied_coupon_code} (-₹{Math.round(t.discount_amount)})
                         </span>
