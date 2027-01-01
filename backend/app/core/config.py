@@ -22,6 +22,15 @@ class Settings(BaseSettings):
     otp_expire_minutes: int = 10
     otp_max_attempts: int = 5
 
+    groq_api_key: str | None = None
+    groq_model: str = "llama-3.1-8b-instant"
+    whisper_provider: str | None = None
+    whisper_api_key: str | None = None
+    whisper_api_url: str | None = None
+    ocr_provider: str | None = None
+    ocr_api_key: str | None = None
+    ocr_api_url: str | None = None
+
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     @field_validator("cors_origins")

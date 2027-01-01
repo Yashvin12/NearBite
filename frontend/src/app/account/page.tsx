@@ -15,7 +15,7 @@ const TEAM_TRACKS = [
   {
     title: "Backend Foundation & Auth/RBAC",
     issue: "#2",
-    status: "Open for team",
+    status: "Done",
     description:
       "FastAPI app, PostgreSQL/PostGIS schema, OTP + JWT auth, CLI seed script, and Docker Compose.",
     icon: ShieldCheck,
@@ -24,16 +24,16 @@ const TEAM_TRACKS = [
   {
     title: "Customer Discovery Engine",
     issue: "#3",
-    status: "Open for team",
+    status: "Done",
     description:
-      "Connect this frontend to live /api/discovery, backend PricingEngine, Leaflet radius map, and Redis cache.",
+      "Live /api/discovery, backend PricingEngine, Leaflet radius map, compare drawer, and Redis cache.",
     icon: Storefront,
     url: "https://github.com/Yashvin12/NearBite/issues/3",
   },
   {
     title: "Orders, QR Visits & Reviews",
     issue: "#4",
-    status: "Open for team",
+    status: "Implemented",
     description:
       "Server-validated orders, subscriptions, QR check-in verification, multi-axis reviews, and complaints.",
     icon: UsersThree,

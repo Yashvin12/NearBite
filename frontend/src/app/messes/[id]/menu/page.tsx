@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowLeft, BowlFood, CheckCircle, Leaf, X } from "@phosphor-icons/react";
+import { ArrowLeft, BowlFood, Leaf } from "@phosphor-icons/react";
 import { useAuth } from "@/components/AuthProvider";
 import { useNearBite } from "@/components/NearBiteProvider";
+import { OrderSubscribeSheet } from "@/components/OrderSubscribeSheet";
 import { fetchMessById } from "@/lib/api";
 import { formatCurrency } from "@/lib/pricing";
 import type { RankedMess } from "@/types/nearbite";
@@ -233,39 +234,12 @@ export default function MessMenuPage() {
         </div>
       </div>
 
-      {/* Join Mess Preview Dialog */}
-      {joinOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Join ${mess.name}`}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[2px]"
-        >
-          <div className="w-full max-w-sm rounded-3xl border border-border bg-surface p-6 text-center shadow-warm-md">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-veg-soft text-veg">
-              <CheckCircle size={28} weight="fill" aria-hidden="true" />
-            </div>
-            <h2 className="mt-3 text-lg font-bold text-ink">
-              Order &amp; Subscription Flow
-            </h2>
-            <p className="mt-2 text-sm leading-relaxed text-ink-muted">
-              Server-validated orders, coupon redemptions, weekly/monthly
-              subscriptions, and QR visit verification for{" "}
-              <span className="font-semibold text-ink">{mess.name}</span> are
-              tracked in GitHub issue{" "}
-              <span className="font-mono font-semibold text-terracotta">#4</span>.
-            </p>
-            <button
-              type="button"
-              onClick={() => setJoinOpen(false)}
-              className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-terracotta py-2.5 text-sm font-bold text-white hover:bg-terracotta-dark"
-            >
-              <X size={15} weight="bold" aria-hidden="true" />
-              Got it
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Order & Subscription Sheet */}
+      <OrderSubscribeSheet
+        mess={mess}
+        open={joinOpen}
+        onClose={() => setJoinOpen(false)}
+      />
     </div>
   );
 }
