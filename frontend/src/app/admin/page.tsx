@@ -5,15 +5,17 @@ import { AdminPortalClient } from "@/components/admin/AdminPortalClient";
 
 export default function AdminPortalPage() {
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6 lg:px-8">
-      <header className="flex items-center justify-between gap-3 py-2">
-        <Link href="/">
-          <BrandLogo />
-        </Link>
-        <DesktopNav />
+    <div className="min-h-[100dvh] bg-canvas">
+      <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur-md">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
+          <Link href="/">
+            <BrandLogo />
+          </Link>
+          <DesktopNav />
+        </div>
       </header>
 
-      <main className="mt-5">
+      <main className="mx-auto w-full max-w-6xl px-4 pb-12 pt-5 sm:px-6 lg:px-8">
         <AdminPortalClient />
       </main>
     </div>

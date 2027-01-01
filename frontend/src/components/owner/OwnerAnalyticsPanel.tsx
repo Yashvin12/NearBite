@@ -122,13 +122,13 @@ export function OwnerAnalyticsPanel({ analytics }: { analytics: OwnerAnalytics |
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={analytics.daily_revenue_series}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#ECE3DA" />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#78675F" }} />
-                <YAxis tick={{ fontSize: 11, fill: "#78675F" }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#5E626E" }} />
+                <YAxis tick={{ fontSize: 11, fill: "#5E626E" }} />
                 <Tooltip
                   contentStyle={{
                     borderRadius: 12,
-                    border: "1px solid #ECE3DA",
+                    border: "1px solid #E5E7EB",
                     fontSize: 12,
                   }}
                 />
@@ -137,8 +137,8 @@ export function OwnerAnalyticsPanel({ analytics }: { analytics: OwnerAnalytics |
                   type="monotone"
                   dataKey="revenue"
                   name="Revenue"
-                  stroke="#B84A27"
-                  fill="#F8EAE3"
+                  stroke="#D22F3C"
+                  fill="#FFF1F2"
                   strokeWidth={2}
                 />
                 <Area
@@ -169,18 +169,18 @@ export function OwnerAnalyticsPanel({ analytics }: { analytics: OwnerAnalytics |
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={analytics.thali_breakdown} layout="vertical">
-                  <CartesianGrid strokeDasharray="3 3" stroke="#ECE3DA" />
-                  <XAxis type="number" tick={{ fontSize: 11, fill: "#78675F" }} allowDecimals={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+                  <XAxis type="number" tick={{ fontSize: 11, fill: "#5E626E" }} allowDecimals={false} />
                   <YAxis
                     type="category"
                     dataKey="name"
                     width={120}
-                    tick={{ fontSize: 11, fill: "#2B1B14" }}
+                    tick={{ fontSize: 11, fill: "#1C1C1C" }}
                   />
                   <Tooltip
                     contentStyle={{
                       borderRadius: 12,
-                      border: "1px solid #ECE3DA",
+                      border: "1px solid #E5E7EB",
                       fontSize: 12,
                     }}
                   />
@@ -203,13 +203,13 @@ export function OwnerAnalyticsPanel({ analytics }: { analytics: OwnerAnalytics |
           <div className="h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={ratingChartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#ECE3DA" />
-                <XAxis dataKey="axis" tick={{ fontSize: 11, fill: "#78675F" }} />
-                <YAxis domain={[0, 5]} tick={{ fontSize: 11, fill: "#78675F" }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+                <XAxis dataKey="axis" tick={{ fontSize: 11, fill: "#5E626E" }} />
+                <YAxis domain={[0, 5]} tick={{ fontSize: 11, fill: "#5E626E" }} />
                 <Tooltip
                   contentStyle={{
                     borderRadius: 12,
-                    border: "1px solid #ECE3DA",
+                    border: "1px solid #E5E7EB",
                     fontSize: 12,
                   }}
                 />
@@ -227,17 +227,17 @@ export function OwnerAnalyticsPanel({ analytics }: { analytics: OwnerAnalytics |
           <div className="h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={analytics.complaint_status_series}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#ECE3DA" />
-                <XAxis dataKey="status" tick={{ fontSize: 11, fill: "#78675F" }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#78675F" }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+                <XAxis dataKey="status" tick={{ fontSize: 11, fill: "#5E626E" }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#5E626E" }} />
                 <Tooltip
                   contentStyle={{
                     borderRadius: 12,
-                    border: "1px solid #ECE3DA",
+                    border: "1px solid #E5E7EB",
                     fontSize: 12,
                   }}
                 />
-                <Bar dataKey="count" name="Complaints" fill="#B84A27" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="count" name="Complaints" fill="#D22F3C" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

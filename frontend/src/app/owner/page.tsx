@@ -5,17 +5,19 @@ import { OwnerPortalClient } from "@/components/owner/OwnerPortalClient";
 
 export default function OwnerPortalPage() {
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 pb-24 pt-4 sm:px-6 lg:px-8">
-      <header className="flex items-center justify-between gap-3 py-2">
-        <Link href="/">
-          <BrandLogo />
-        </Link>
-        <DesktopNav />
+    <div className="min-h-[100dvh] bg-canvas">
+      <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur-md">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
+          <Link href="/">
+            <BrandLogo />
+          </Link>
+          <DesktopNav />
+        </div>
       </header>
 
-      <main className="mt-5 space-y-5">
+      <main className="mx-auto w-full max-w-6xl space-y-5 px-4 pb-12 pt-5 sm:px-6 lg:px-8">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-ink-display sm:text-3xl">
+          <h1 className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
             Mess Owner Portal
           </h1>
           <p className="mt-1 text-sm text-ink-muted">

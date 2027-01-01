@@ -85,23 +85,23 @@ export function AdminRegionMap({ mapData }: { mapData: AdminMapData | null }) {
     // Region center & configurable radius boundary
     L.circle([region.center_lat, region.center_lng], {
       radius: region.radius_km * 1000,
-      color: "#B84A27",
+      color: "#D22F3C",
       weight: 2,
       opacity: 0.8,
-      fillColor: "#B84A27",
+      fillColor: "#D22F3C",
       fillOpacity: 0.04,
       dashArray: "8 6",
     }).addTo(group);
 
     const centerIcon = L.divIcon({
       className: "",
-      html: `<div style="width:14px;height:14px;border-radius:9999px;background:#2B1B14;border:3px solid #FAF6F2;box-shadow:0 2px 6px rgba(43,27,20,0.35);"></div>`,
+      html: `<div style="width:14px;height:14px;border-radius:9999px;background:#1C1C1C;border:3px solid #FFFFFF;box-shadow:0 2px 6px rgba(28,28,28,0.3);"></div>`,
       iconSize: [14, 14],
       iconAnchor: [7, 7],
     });
     L.marker([region.center_lat, region.center_lng], { icon: centerIcon, zIndexOffset: 600 })
       .bindPopup(
-        `<div style="font-family:inherit;font-size:12px;color:#2B1B14;"><strong>${escapeHtml(region.name)}</strong><br/>Assigned radius: ${region.radius_km} km</div>`,
+        `<div style="font-family:inherit;font-size:12px;color:#1C1C1C;"><strong>${escapeHtml(region.name)}</strong><br/>Assigned radius: ${region.radius_km} km</div>`,
       )
       .addTo(group);
 
@@ -117,27 +117,27 @@ export function AdminRegionMap({ mapData }: { mapData: AdminMapData | null }) {
           fillOpacity: 0.14,
         })
           .bindPopup(
-            `<div style="font-family:inherit;font-size:12px;color:#2B1B14;"><strong>Affordable Zone: ${escapeHtml(zone.locality)}</strong><br/>Avg effective price: ₹${Math.round(zone.avg_effective_price)}<br/>Active messes: ${zone.active_mess_count} / ${zone.mess_count}</div>`,
+            `<div style="font-family:inherit;font-size:12px;color:#1C1C1C;"><strong>Affordable Zone: ${escapeHtml(zone.locality)}</strong><br/>Avg effective price: ₹${Math.round(zone.avg_effective_price)}<br/>Active messes: ${zone.active_mess_count} / ${zone.mess_count}</div>`,
           )
           .addTo(group);
       }
     }
 
-    // Demand density bubbles (warm terracotta proportional circles)
+    // Demand density bubbles (brand crimson proportional circles)
     if (showDemandDensity) {
       for (const point of demand_density) {
         if (point.demand_score <= 0) continue;
         const radiusMeters = 350 + point.demand_intensity * 900;
         L.circle([point.lat, point.lng], {
           radius: radiusMeters,
-          color: "#B84A27",
+          color: "#D22F3C",
           weight: 1,
           opacity: 0.45,
-          fillColor: "#B84A27",
+          fillColor: "#D22F3C",
           fillOpacity: 0.12 + point.demand_intensity * 0.18,
         })
           .bindPopup(
-            `<div style="font-family:inherit;font-size:12px;color:#2B1B14;"><strong>Demand Density: ${escapeHtml(point.locality)}</strong><br/>Orders: ${point.order_count} · Verified visits: ${point.visit_count}<br/>Intensity: ${Math.round(point.demand_intensity * 100)}%</div>`,
+            `<div style="font-family:inherit;font-size:12px;color:#1C1C1C;"><strong>Demand Density: ${escapeHtml(point.locality)}</strong><br/>Orders: ${point.order_count} · Verified visits: ${point.visit_count}<br/>Intensity: ${Math.round(point.demand_intensity * 100)}%</div>`,
           )
           .addTo(group);
       }
@@ -146,29 +146,29 @@ export function AdminRegionMap({ mapData }: { mapData: AdminMapData | null }) {
     // Underserved areas (amber dashed circle + pin)
     if (showUnderserved) {
       for (const area of underserved_areas) {
-        const stroke = area.severity === "high" ? "#B84A27" : "#D97706";
+        const stroke = area.severity === "high" ? "#D22F3C" : "#D97706";
         L.circle([area.lat, area.lng], {
           radius: 750,
           color: stroke,
           weight: 2,
           dashArray: "5 5",
-          fillColor: "#F8EAE3",
+          fillColor: "#FFF1F2",
           fillOpacity: 0.42,
         })
           .bindPopup(
-            `<div style="font-family:inherit;font-size:12px;color:#2B1B14;min-width:180px;"><strong>Underserved Area: ${escapeHtml(area.locality)}</strong><br/><span style="color:${stroke};font-weight:700;text-transform:uppercase;">${escapeHtml(area.severity)} priority</span><br/>${escapeHtml(area.reason)}<br/>Active messes: ${area.active_mess_count} · Affordable Veg Thalis: ${area.affordable_veg_thali_count}</div>`,
+            `<div style="font-family:inherit;font-size:12px;color:#1C1C1C;min-width:180px;"><strong>Underserved Area: ${escapeHtml(area.locality)}</strong><br/><span style="color:${stroke};font-weight:700;text-transform:uppercase;">${escapeHtml(area.severity)} priority</span><br/>${escapeHtml(area.reason)}<br/>Active messes: ${area.active_mess_count} · Affordable Veg Thalis: ${area.affordable_veg_thali_count}</div>`,
           )
           .addTo(group);
 
         const flagIcon = L.divIcon({
           className: "",
-          html: `<div style="display:inline-flex;align-items:center;justify-content:center;padding:2px 7px;border-radius:9999px;background:#F8EAE3;color:#592A18;border:1.5px solid ${stroke};font-size:10px;font-weight:800;white-space:nowrap;">Gap: ${escapeHtml(area.locality)}</div>`,
+          html: `<div style="display:inline-flex;align-items:center;justify-content:center;padding:2px 7px;border-radius:9999px;background:#FFF1F2;color:#1C1C1C;border:1.5px solid ${stroke};font-size:10px;font-weight:800;white-space:nowrap;">Gap: ${escapeHtml(area.locality)}</div>`,
           iconSize: [110, 20],
           iconAnchor: [55, 10],
         });
         L.marker([area.lat, area.lng], { icon: flagIcon, zIndexOffset: 250 })
           .bindPopup(
-            `<div style="font-family:inherit;font-size:12px;color:#2B1B14;"><strong>${escapeHtml(area.locality)}</strong><br/>${escapeHtml(area.reason)}</div>`,
+            `<div style="font-family:inherit;font-size:12px;color:#1C1C1C;"><strong>${escapeHtml(area.locality)}</strong><br/>${escapeHtml(area.reason)}</div>`,
           )
           .addTo(group);
       }
@@ -186,24 +186,24 @@ export function AdminRegionMap({ mapData }: { mapData: AdminMapData | null }) {
       for (const m of visibleMesses) {
         const isActive = m.is_open && m.verification_status === "approved";
         const bg = !isActive
-          ? "#ECE3DA"
+          ? "#F4F4F6"
           : m.is_highly_rated
             ? "#D97706"
             : m.is_affordable
               ? "#1F7A46"
               : "#FFFFFF";
         const fg = !isActive
-          ? "#78675F"
+          ? "#5E626E"
           : m.is_highly_rated || m.is_affordable
             ? "#FFFFFF"
-            : "#2B1B14";
+            : "#1C1C1C";
         const border = !isActive
-          ? "#78675F"
-          : "#2B1B14";
+          ? "#5E626E"
+          : "#1C1C1C";
 
         const badgeIcon = L.divIcon({
           className: "",
-          html: `<div style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:9999px;background:${bg};color:${fg};border:2px solid ${border};font-weight:800;font-size:11px;font-variant-numeric:tabular-nums;box-shadow:0 2px 8px rgba(43,27,20,0.22);white-space:nowrap;">${escapeHtml(formatInr(m.lowest_effective_price))}</div>`,
+          html: `<div style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:9999px;background:${bg};color:${fg};border:2px solid ${border};font-weight:800;font-size:11px;font-variant-numeric:tabular-nums;box-shadow:0 2px 8px rgba(28,28,28,0.18);white-space:nowrap;">${escapeHtml(formatInr(m.lowest_effective_price))}</div>`,
           iconSize: [52, 24],
           iconAnchor: [26, 12],
         });
@@ -216,22 +216,22 @@ export function AdminRegionMap({ mapData }: { mapData: AdminMapData | null }) {
         if (m.has_active_offer) badges.push(`${m.active_coupon_count} offer(s)`);
 
         const popupHtml = `
-          <div style="font-family:inherit;color:#2B1B14;min-width:210px;">
+          <div style="font-family:inherit;color:#1C1C1C;min-width:210px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
               <strong style="font-size:13px;">${escapeHtml(m.name)}</strong>
-              <span style="font-size:10px;font-weight:700;color:${m.is_open ? "#1F7A46" : "#78675F"};">${m.is_open ? "OPEN" : "CLOSED"}</span>
+              <span style="font-size:10px;font-weight:700;color:${m.is_open ? "#1F7A46" : "#5E626E"};">${m.is_open ? "OPEN" : "CLOSED"}</span>
             </div>
-            <div style="margin-top:3px;font-size:11px;color:#78675F;font-variant-numeric:tabular-nums;">
+            <div style="margin-top:3px;font-size:11px;color:#5E626E;font-variant-numeric:tabular-nums;">
               ${escapeHtml(m.locality)} · ${m.distance_km.toFixed(1)} km from center
             </div>
-            <div style="margin-top:5px;font-size:11px;font-weight:600;color:#592A18;">
+            <div style="margin-top:5px;font-size:11px;font-weight:600;color:#1C1C1C;">
               ${escapeHtml(badges.join(" · "))}
             </div>
             <div style="margin-top:6px;font-size:12px;font-variant-numeric:tabular-nums;">
               Effective: <strong>${escapeHtml(formatInr(m.lowest_effective_price))}</strong>
-              ${m.lowest_original_price !== null && m.lowest_effective_price !== null && m.lowest_effective_price < m.lowest_original_price ? ` <span style="color:#78675F;text-decoration:line-through;">${escapeHtml(formatInr(m.lowest_original_price))}</span>` : ""}
+              ${m.lowest_original_price !== null && m.lowest_effective_price !== null && m.lowest_effective_price < m.lowest_original_price ? ` <span style="color:#5E626E;text-decoration:line-through;">${escapeHtml(formatInr(m.lowest_original_price))}</span>` : ""}
             </div>
-            <div style="margin-top:3px;font-size:11px;color:#78675F;font-variant-numeric:tabular-nums;">
+            <div style="margin-top:3px;font-size:11px;color:#5E626E;font-variant-numeric:tabular-nums;">
               ${m.order_count} orders · ${m.visit_count} visits · ${m.open_complaint_count} open complaint(s)
             </div>
           </div>

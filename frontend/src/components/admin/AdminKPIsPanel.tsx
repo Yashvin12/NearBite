@@ -93,7 +93,7 @@ export function AdminKPIsPanel({ kpis }: { kpis: AdminKPIs | null }) {
   const dietData = [
     { name: "Veg", count: food.veg_thali_count, color: "#1F7A46" },
     { name: "Jain", count: food.jain_thali_count, color: "#D97706" },
-    { name: "Non-Veg", count: food.non_veg_thali_count, color: "#B84A27" },
+    { name: "Non-Veg", count: food.non_veg_thali_count, color: "#D22F3C" },
   ];
 
   const complaintCategoryData = quality.complaints_by_category.map((row) => ({
@@ -111,7 +111,7 @@ export function AdminKPIsPanel({ kpis }: { kpis: AdminKPIs | null }) {
           title="Food & Affordability KPIs"
           subtitle="Computed across verified Thali compositions and Coupon-adjusted Effective Prices"
         />
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <KpiCard
             item={{
               label: "Total Thalis",
@@ -157,7 +157,7 @@ export function AdminKPIsPanel({ kpis }: { kpis: AdminKPIs | null }) {
           title="Business KPIs"
           subtitle={`Messes, verification pipeline, GMV, and subscriptions inside ${kpis.region.radius_km} km`}
         />
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <KpiCard
             item={{
               label: "Messes in Radius",
@@ -326,18 +326,18 @@ export function AdminKPIsPanel({ kpis }: { kpis: AdminKPIs | null }) {
           <div className="mt-3 h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={ratingData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#ECE3DA" />
-                <XAxis dataKey="axis" tick={{ fontSize: 11, fill: "#78675F" }} />
-                <YAxis domain={[0, 5]} tick={{ fontSize: 11, fill: "#78675F" }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+                <XAxis dataKey="axis" tick={{ fontSize: 11, fill: "#5E626E" }} />
+                <YAxis domain={[0, 5]} tick={{ fontSize: 11, fill: "#5E626E" }} />
                 <Tooltip
                   contentStyle={{
                     borderRadius: 12,
-                    border: "1px solid #ECE3DA",
+                    border: "1px solid #E5E7EB",
                     background: "#FFFFFF",
                     fontSize: 12,
                   }}
                 />
-                <Bar dataKey="score" fill="#B84A27" radius={[8, 8, 0, 0]} />
+                <Bar dataKey="score" fill="#D22F3C" radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -350,13 +350,13 @@ export function AdminKPIsPanel({ kpis }: { kpis: AdminKPIs | null }) {
           <div className="mt-3 h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={dietData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#ECE3DA" />
-                <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#78675F" }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#78675F" }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+                <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#5E626E" }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#5E626E" }} />
                 <Tooltip
                   contentStyle={{
                     borderRadius: 12,
-                    border: "1px solid #ECE3DA",
+                    border: "1px solid #E5E7EB",
                     background: "#FFFFFF",
                     fontSize: 12,
                   }}
@@ -386,18 +386,18 @@ export function AdminKPIsPanel({ kpis }: { kpis: AdminKPIs | null }) {
                   data={complaintCategoryData}
                   margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#ECE3DA" />
-                  <XAxis dataKey="category" tick={{ fontSize: 11, fill: "#78675F" }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#78675F" }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+                  <XAxis dataKey="category" tick={{ fontSize: 11, fill: "#5E626E" }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#5E626E" }} />
                   <Tooltip
                     contentStyle={{
                       borderRadius: 12,
-                      border: "1px solid #ECE3DA",
+                      border: "1px solid #E5E7EB",
                       background: "#FFFFFF",
                       fontSize: 12,
                     }}
                   />
-                  <Bar dataKey="open" name="Open" stackId="a" fill="#B84A27" />
+                  <Bar dataKey="open" name="Open" stackId="a" fill="#D22F3C" />
                   <Bar
                     dataKey="resolved"
                     name="Resolved"
