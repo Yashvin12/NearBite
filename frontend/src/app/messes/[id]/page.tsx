@@ -61,10 +61,10 @@ export default function MessDetailPage() {
 
   if (loading) {
     return (
-      <div className="mx-auto w-full max-w-3xl px-4 pt-6 space-y-4">
-        <div className="h-72 animate-pulse rounded-3xl bg-surface-warm" />
-        <div className="h-10 w-2/3 animate-pulse rounded-xl bg-surface-warm" />
-        <div className="h-28 animate-pulse rounded-2xl bg-surface-warm" />
+      <div className="mx-auto w-full max-w-3xl space-y-4 px-4 pt-6">
+        <div className="h-64 animate-pulse rounded-2xl bg-surface-muted" />
+        <div className="h-9 w-2/3 animate-pulse rounded-lg bg-surface-muted" />
+        <div className="h-28 animate-pulse rounded-2xl bg-surface-muted" />
       </div>
     );
   }
@@ -72,11 +72,11 @@ export default function MessDetailPage() {
   if (error) {
     return (
       <div className="mx-auto max-w-xl px-4 pt-16 text-center">
-        <h1 className="text-2xl font-bold text-ink">Unable to load mess</h1>
+        <h1 className="text-2xl font-extrabold text-ink">Unable to load mess</h1>
         <p className="mt-2 text-sm text-ink-muted">{error}</p>
         <Link
           href="/search"
-          className="mt-5 inline-flex rounded-full bg-terracotta px-5 py-2.5 text-sm font-bold text-white"
+          className="mt-5 inline-flex min-h-[44px] items-center rounded-xl bg-brand px-5 text-sm font-bold text-white hover:bg-brand-dark"
         >
           Back to discovery
         </Link>
@@ -87,13 +87,13 @@ export default function MessDetailPage() {
   if (!mess) {
     return (
       <div className="mx-auto max-w-xl px-4 pt-16 text-center">
-        <h1 className="text-2xl font-bold text-ink">Mess not found</h1>
+        <h1 className="text-2xl font-extrabold text-ink">Mess not found</h1>
         <p className="mt-2 text-sm text-ink-muted">
           This mess may have moved or is no longer available.
         </p>
         <Link
           href="/search"
-          className="mt-5 inline-flex rounded-full bg-terracotta px-5 py-2.5 text-sm font-bold text-white"
+          className="mt-5 inline-flex min-h-[44px] items-center rounded-xl bg-brand px-5 text-sm font-bold text-white hover:bg-brand-dark"
         >
           Browse nearby messes
         </Link>
@@ -112,19 +112,23 @@ export default function MessDetailPage() {
   ];
 
   return (
-    <div className="mx-auto w-full max-w-3xl pb-8 md:pt-6 md:px-6">
+    <div className="mx-auto w-full max-w-3xl pb-10 md:px-6 md:pt-5">
       {/* Hero Photo Carousel */}
-      <div className="relative h-72 w-full overflow-hidden bg-surface-warm sm:h-80 md:rounded-3xl md:shadow-warm-md">
+      <div className="relative h-64 w-full overflow-hidden bg-surface-muted sm:h-80 md:rounded-2xl md:border md:border-border">
         <img
           src={mess.heroImages[activeImage] ?? mess.thumbnail}
           alt={mess.name}
           className="h-full w-full object-cover"
         />
-        <div className="absolute inset-x-0 top-0 flex items-center justify-between p-4">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/45 to-transparent"
+        />
+        <div className="absolute inset-x-0 top-0 flex items-center justify-between p-3.5">
           <Link
             href="/search"
             aria-label="Back to messes"
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-surface/95 text-ink shadow-warm-sm backdrop-blur-sm hover:bg-surface"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-ink backdrop-blur-sm hover:bg-white"
           >
             <ArrowLeft size={19} weight="bold" aria-hidden="true" />
           </Link>
@@ -133,17 +137,17 @@ export default function MessDetailPage() {
             onClick={() => toggleSaved(mess.id)}
             aria-label={saved ? "Remove from saved" : "Save mess"}
             aria-pressed={saved}
-            className={`flex h-10 w-10 items-center justify-center rounded-full bg-surface/95 shadow-warm-sm backdrop-blur-sm hover:bg-surface ${
-              saved ? "text-terracotta" : "text-ink"
+            className={`flex h-11 w-11 items-center justify-center rounded-full bg-white/95 backdrop-blur-sm hover:bg-white ${
+              saved ? "text-brand" : "text-ink"
             }`}
           >
-            <Heart size={20} weight={saved ? "fill" : "regular"} aria-hidden="true" />
+            <Heart size={20} weight={saved ? "fill" : "bold"} aria-hidden="true" />
           </button>
         </div>
 
         {/* Carousel dots */}
         {mess.heroImages.length > 1 && (
-          <div className="absolute bottom-9 left-1/2 flex -translate-x-1/2 items-center gap-1.5">
+          <div className="absolute bottom-8 left-1/2 flex -translate-x-1/2 items-center gap-1.5">
             {mess.heroImages.map((_, idx) => (
               <button
                 key={idx}
@@ -159,123 +163,188 @@ export default function MessDetailPage() {
         )}
       </div>
 
-      {/* Overlapping Detail Sheet */}
-      <div className="relative -mt-6 rounded-t-3xl bg-canvas px-5 pt-5 md:mt-0 md:rounded-none md:px-1 md:pt-6">
+      {/* Main Content */}
+      <div className="relative -mt-4 rounded-t-2xl border-t border-border bg-canvas px-4 pt-5 sm:px-5 md:mt-0 md:rounded-none md:border-t-0 md:px-0 md:pt-5">
+        {/* Title + Solid Rating Badge */}
         <div className="flex items-start justify-between gap-3">
-          <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-3xl">
-            {mess.name}
-          </h1>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-terracotta-soft px-3 py-1 text-xs font-bold text-ink-display tabular-nums">
-            <MapPin size={13} weight="fill" className="text-terracotta" aria-hidden="true" />
-            {formatDistance(mess.distanceMeters)}
-          </span>
+          <div className="min-w-0">
+            <h1 className="text-[24px] font-extrabold leading-tight tracking-tight text-ink sm:text-[28px]">
+              {mess.name}
+            </h1>
+            <p className="mt-1 text-[13px] font-medium text-ink-muted">
+              {mess.tags.join(" · ")}
+              <span className="tabular-nums"> · {mess.verifiedItemCount} verified Menu Items</span>
+            </p>
+          </div>
+          <div className="shrink-0 text-right">
+            <span className="inline-flex items-center gap-1 rounded-lg bg-veg px-2 py-1 text-[14px] font-extrabold text-white tabular-nums">
+              {mess.ratings.overall.toFixed(1)}
+              <Star size={13} weight="fill" aria-hidden="true" />
+            </span>
+            <p className="mt-1 text-[11px] font-semibold text-ink-muted tabular-nums">
+              {mess.ratings.reviewCount} reviews
+            </p>
+          </div>
         </div>
 
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm tabular-nums">
-          <span className="inline-flex items-center gap-1">
-            <Star size={16} weight="fill" className="text-amber" aria-hidden="true" />
-            <span className="font-bold text-ink">{mess.ratings.overall.toFixed(1)}</span>
-            <span className="text-ink-muted">({mess.ratings.reviewCount} verified reviews)</span>
+        {/* Distance & Open Status Line */}
+        <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] font-semibold tabular-nums">
+          <span className={mess.isOpen ? "text-veg" : "text-ink-muted"}>
+            {mess.isOpen ? "Open Now" : "Closed"}
           </span>
-          <span className="text-ink-subtle">·</span>
-          <span className="text-xs font-medium text-ink-muted">
-            {mess.orderCount} orders · {mess.visitCount} verified visits
-          </span>
-        </div>
-
-        <div className="mt-2 flex items-center gap-1.5 text-sm font-medium">
-          <span
-            className={`inline-flex items-center gap-1.5 ${
-              mess.isOpen ? "text-veg" : "text-ink-muted"
-            }`}
-          >
-            <span
-              className={`h-2 w-2 rounded-full ${
-                mess.isOpen ? "bg-veg" : "bg-ink-subtle"
-              }`}
-            />
-            {mess.isOpen ? "Open" : "Closed"}
-          </span>
-          <span className="text-ink-subtle">·</span>
+          <span className="text-ink-subtle" aria-hidden="true">·</span>
           <span className="text-ink-muted">
             {mess.isOpen ? `Closes ${mess.closesAt}` : mess.closesAt}
           </span>
-        </div>
-
-        {/* Tags */}
-        <div className="mt-3 flex flex-wrap gap-2">
-          {mess.tags.map((tag, idx) => (
-            <span
-              key={tag}
-              className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                idx === 0 && (mess.dietary === "veg" || mess.dietary === "jain")
-                  ? "bg-veg-soft text-veg"
-                  : "bg-surface-warm text-ink-muted"
-              }`}
-            >
-              {tag}
-            </span>
-          ))}
-          <span className="rounded-full bg-surface-warm px-3 py-1 text-xs font-semibold text-ink-muted tabular-nums">
-            {mess.verifiedItemCount} items verified
+          <span className="text-ink-subtle" aria-hidden="true">·</span>
+          <span className="inline-flex items-center gap-1 text-ink">
+            <MapPin size={14} weight="fill" className="text-brand" aria-hidden="true" />
+            {formatDistance(mess.distanceMeters)} away
           </span>
         </div>
 
-        {/* 3-Action Row */}
-        <div className="mt-5 grid grid-cols-3 gap-2.5">
-          <a
-            href={`tel:${mess.phone.replace(/\s+/g, "")}`}
-            className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-border bg-surface py-3 text-xs font-semibold text-ink shadow-warm-sm hover:border-border-strong"
+        {/* Verified Activity Strip */}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span
+            className={`rounded-md px-2 py-0.5 text-[11px] font-bold capitalize ${
+              mess.dietary === "non-veg"
+                ? "bg-brand-soft text-brand"
+                : mess.dietary === "jain"
+                  ? "bg-amber-soft text-ink"
+                  : "bg-veg-soft text-veg"
+            }`}
           >
-            <Phone size={20} className="text-terracotta" aria-hidden="true" />
-            <span>Call</span>
-          </a>
+            {mess.dietary === "veg" ? "Pure Veg" : mess.dietary}
+          </span>
+          <span className="rounded-md bg-surface-muted px-2 py-0.5 text-[11px] font-semibold text-ink-muted tabular-nums">
+            {mess.visitCount} Verified Visits
+          </span>
+          <span className="rounded-md bg-surface-muted px-2 py-0.5 text-[11px] font-semibold text-ink-muted tabular-nums">
+            {mess.orderCount} Orders
+          </span>
+        </div>
+
+        {/* Discovery-First Primary Actions Row */}
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           <a
             href={`https://www.google.com/maps/search/?api=1&query=${mess.coordinates.lat},${mess.coordinates.lng}`}
             target="_blank"
             rel="noreferrer"
-            className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-border bg-surface py-3 text-xs font-semibold text-ink shadow-warm-sm hover:border-border-strong"
+            className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-brand px-3 text-xs font-bold text-white transition-colors hover:bg-brand-dark"
           >
-            <NavigationArrow size={20} className="text-terracotta" aria-hidden="true" />
+            <NavigationArrow size={17} weight="fill" aria-hidden="true" />
             <span>Directions</span>
           </a>
+          <a
+            href={`tel:${mess.phone.replace(/\s+/g, "")}`}
+            className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-xs font-bold text-ink transition-colors hover:bg-surface-subtle"
+          >
+            <Phone size={17} weight="bold" className="text-brand" aria-hidden="true" />
+            <span>Call</span>
+          </a>
+          <Link
+            href={`/messes/${mess.id}/menu`}
+            className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-xs font-bold text-ink transition-colors hover:bg-surface-subtle"
+          >
+            <CalendarBlank size={17} weight="bold" className="text-brand" aria-hidden="true" />
+            <span>Weekly Menu</span>
+          </Link>
           <button
             type="button"
             onClick={() => toggleSaved(mess.id)}
-            className={`flex flex-col items-center justify-center gap-1 rounded-2xl border py-3 text-xs font-semibold shadow-warm-sm transition-colors ${
+            aria-pressed={saved}
+            className={`inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
               saved
-                ? "border-terracotta-border bg-terracotta-soft text-terracotta"
-                : "border-border bg-surface text-ink hover:border-border-strong"
+                ? "border-brand-border bg-brand-soft text-brand"
+                : "border-border bg-surface text-ink hover:bg-surface-subtle"
             }`}
           >
             <BookmarkSimple
-              size={20}
-              weight={saved ? "fill" : "regular"}
-              className="text-terracotta"
+              size={17}
+              weight={saved ? "fill" : "bold"}
               aria-hidden="true"
             />
             <span>{saved ? "Saved" : "Save"}</span>
           </button>
         </div>
 
-        {/* About this mess */}
-        <section className="mt-6">
-          <h2 className="text-lg font-bold text-ink">About this mess</h2>
+        {/* Coupon-Aware Pricing (Zomato-style horizontal dashed Coupon cards) */}
+        <section className="mt-5 rounded-2xl border border-border bg-surface p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h2 className="text-[15px] font-extrabold text-ink">
+                Thali Pricing &amp; Coupons
+              </h2>
+              <p className="text-[12px] text-ink-muted">{mess.signatureThaliName}</p>
+            </div>
+            <div className="text-right tabular-nums">
+              {hasDiscount && (
+                <span className="mr-1.5 text-xs font-medium text-ink-subtle line-through">
+                  {formatCurrency(mess.pricing.originalPrice)}
+                </span>
+              )}
+              <span className="text-[22px] font-extrabold text-ink">
+                {formatCurrency(mess.pricing.finalPrice)}
+              </span>
+              <span className="ml-1 text-xs font-medium text-ink-muted">/ meal</span>
+            </div>
+          </div>
+
+          {(mess.pricing.appliedCoupon || mess.pricing.rejectedCoupons.length > 0) && (
+            <div className="mt-3 space-y-2">
+              {mess.pricing.appliedCoupon && (
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-brand-border bg-brand-soft px-3.5 py-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand text-white">
+                      <Tag size={15} weight="fill" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate font-mono text-[12px] font-bold text-brand">
+                        {mess.pricing.appliedCoupon.code}
+                      </p>
+                      <p className="truncate text-[11px] font-medium text-ink">
+                        {mess.pricing.appliedCoupon.title}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right tabular-nums">
+                    <p className="text-[13px] font-extrabold text-brand">
+                      −{formatCurrency(mess.pricing.discountAmount)}
+                    </p>
+                    <p className="text-[10px] font-bold uppercase text-veg">Applied</p>
+                  </div>
+                </div>
+              )}
+
+              {mess.pricing.rejectedCoupons.map((rc) => (
+                <div
+                  key={rc.code}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-border bg-surface-subtle px-3 py-2 text-xs text-ink-muted"
+                >
+                  <span className="inline-flex items-center gap-1.5 font-mono font-bold text-ink">
+                    <WarningCircle size={14} className="text-ink-subtle" aria-hidden="true" />
+                    {rc.code}
+                  </span>
+                  <span className="text-[11px]">Not eligible: {rc.reason}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* About & Practical Info */}
+        <section className="mt-5">
+          <h2 className="text-[16px] font-extrabold text-ink">About this Mess</h2>
           <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">{mess.about}</p>
 
-          <dl className="mt-4 divide-y divide-border rounded-2xl border border-border bg-surface px-4 shadow-warm-sm">
+          <dl className="mt-3.5 divide-y divide-border rounded-2xl border border-border bg-surface px-4">
             <div className="flex items-center justify-between gap-3 py-3 text-sm">
               <dt className="flex items-center gap-2 text-ink-muted">
                 <CurrencyInr size={17} className="text-ink-subtle" aria-hidden="true" />
-                Price
+                Effective Price
               </dt>
-              <dd className="flex items-center gap-2 font-bold text-ink tabular-nums">
-                {hasDiscount && (
-                  <span className="text-xs font-medium text-ink-subtle line-through">
-                    {formatCurrency(mess.pricing.originalPrice)}
-                  </span>
-                )}
-                <span>{formatCurrency(mess.pricing.finalPrice)} per meal</span>
+              <dd className="font-extrabold text-ink tabular-nums">
+                {formatCurrency(mess.pricing.finalPrice)} / meal
               </dd>
             </div>
             <div className="flex items-center justify-between gap-3 py-3 text-sm">
@@ -295,58 +364,27 @@ export default function MessDetailPage() {
           </dl>
         </section>
 
-        {/* Coupon transparency */}
-        {(mess.pricing.appliedCoupon || mess.pricing.rejectedCoupons.length > 0) && (
-          <section className="mt-5 rounded-2xl border border-border bg-surface p-4 shadow-warm-sm">
-            <h2 className="text-sm font-bold text-ink">Coupon-Aware Pricing</h2>
-            {mess.pricing.appliedCoupon && (
-              <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl bg-terracotta-soft px-3 py-2 text-xs">
-                <div className="flex items-center gap-2 font-semibold text-ink-display">
-                  <Tag size={15} weight="fill" className="text-terracotta" aria-hidden="true" />
-                  <span className="font-mono font-bold text-terracotta">
-                    {mess.pricing.appliedCoupon.code}
-                  </span>
-                  <span>{mess.pricing.appliedCoupon.title}</span>
-                </div>
-                <span className="font-bold text-terracotta tabular-nums">
-                  −{formatCurrency(mess.pricing.discountAmount)}
-                </span>
-              </div>
-            )}
-            {mess.pricing.rejectedCoupons.map((rc) => (
-              <div
-                key={rc.code}
-                className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-surface-warm px-3 py-2 text-xs text-ink-muted"
-              >
-                <span className="flex items-center gap-1.5">
-                  <WarningCircle size={14} aria-hidden="true" />
-                  <span className="font-mono font-semibold">{rc.code}</span>
-                </span>
-                <span>Not applied: {rc.reason}</span>
-              </div>
-            ))}
-          </section>
-        )}
-
-        {/* Multi-axis Ratings Breakdown */}
-        <section className="mt-5 rounded-2xl border border-border bg-surface p-4 shadow-warm-sm">
+        {/* 4-Axis Verified Ratings Breakdown */}
+        <section className="mt-5 rounded-2xl border border-border bg-surface p-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-ink">Verified Ratings Breakdown</h2>
-            <span className="text-xs font-medium text-ink-muted tabular-nums">
+            <h2 className="text-[15px] font-extrabold text-ink">
+              Verified Review Breakdown
+            </h2>
+            <span className="text-xs font-semibold text-ink-muted tabular-nums">
               {mess.ratings.reviewCount} {mess.ratings.reviewCount === 1 ? "review" : "reviews"}
             </span>
           </div>
-          <div className="mt-3 space-y-2.5">
+          <div className="mt-3.5 space-y-2.5">
             {ratingAxes.map((axis) => (
               <div key={axis.label} className="grid grid-cols-12 items-center gap-2 text-xs">
-                <span className="col-span-4 font-medium text-ink-muted">{axis.label}</span>
-                <div className="col-span-6 h-2 overflow-hidden rounded-full bg-surface-warm">
+                <span className="col-span-4 font-semibold text-ink-muted">{axis.label}</span>
+                <div className="col-span-6 h-2 overflow-hidden rounded-full bg-surface-muted">
                   <div
-                    className="h-full rounded-full bg-amber transition-all"
+                    className="h-full rounded-full bg-veg transition-all"
                     style={{ width: `${Math.min(100, (axis.value / 5) * 100)}%` }}
                   />
                 </div>
-                <span className="col-span-2 text-right font-bold text-ink tabular-nums">
+                <span className="col-span-2 text-right font-extrabold text-ink tabular-nums">
                   {axis.value.toFixed(1)}
                 </span>
               </div>
@@ -356,12 +394,12 @@ export default function MessDetailPage() {
 
         {/* Weekly Menu Preview */}
         {mess.weeklyMenu.length > 0 && (
-          <section className="mt-5 rounded-2xl border border-border bg-surface p-4 shadow-warm-sm">
+          <section className="mt-5 rounded-2xl border border-border bg-surface p-4">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-ink">Weekly Menu</h2>
+              <h2 className="text-[15px] font-extrabold text-ink">Weekly Menu</h2>
               <Link
                 href={`/messes/${mess.id}/menu`}
-                className="text-xs font-semibold text-terracotta hover:text-terracotta-dark"
+                className="inline-flex min-h-[36px] items-center text-xs font-bold text-brand hover:text-brand-dark"
               >
                 Full menu view
               </Link>
@@ -369,7 +407,7 @@ export default function MessDetailPage() {
             <div
               role="tablist"
               aria-label="Weekly menu preview"
-              className="no-scrollbar mt-3 flex gap-1.5 overflow-x-auto pb-1"
+              className="no-scrollbar mt-2.5 flex gap-1.5 overflow-x-auto pb-1"
             >
               {mess.weeklyMenu.map((day) => {
                 const selected = day.dayKey === activeDayKey;
@@ -380,10 +418,10 @@ export default function MessDetailPage() {
                     role="tab"
                     aria-selected={selected}
                     onClick={() => setActiveDayKey(day.dayKey)}
-                    className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    className={`min-h-[40px] shrink-0 rounded-lg border px-3 text-xs font-bold transition-colors ${
                       selected
-                        ? "border-terracotta-border bg-terracotta-soft text-terracotta"
-                        : "border-border bg-canvas text-ink-muted hover:text-ink"
+                        ? "border-brand-border bg-brand-soft text-brand"
+                        : "border-border bg-surface-subtle text-ink-muted hover:text-ink"
                     }`}
                   >
                     {day.dayShort}
@@ -396,10 +434,10 @@ export default function MessDetailPage() {
                 mess.weeklyMenu.find((d) => d.dayKey === activeDayKey) ?? mess.weeklyMenu[0];
               return (
                 <div className="mt-3 space-y-2 text-xs">
-                  <div className="rounded-xl bg-canvas p-3">
+                  <div className="rounded-xl bg-surface-subtle p-3">
                     <p className="font-bold text-ink">
                       {day.lunch.label}{" "}
-                      <span className="font-normal text-ink-muted tabular-nums">
+                      <span className="font-medium text-ink-muted tabular-nums">
                         ({day.lunch.timeWindow})
                       </span>
                     </p>
@@ -407,10 +445,10 @@ export default function MessDetailPage() {
                       {day.lunch.items.length > 0 ? day.lunch.items.join(", ") : "Not scheduled"}
                     </p>
                   </div>
-                  <div className="rounded-xl bg-canvas p-3">
+                  <div className="rounded-xl bg-surface-subtle p-3">
                     <p className="font-bold text-ink">
                       {day.dinner.label}{" "}
-                      <span className="font-normal text-ink-muted tabular-nums">
+                      <span className="font-medium text-ink-muted tabular-nums">
                         ({day.dinner.timeWindow})
                       </span>
                     </p>
@@ -424,29 +462,30 @@ export default function MessDetailPage() {
           </section>
         )}
 
-        {/* Primary CTAs */}
-        <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
+        {/* QR Visits, Verified Reviews & Complaints */}
+        <Suspense fallback={<div className="mt-5 h-32 animate-pulse rounded-2xl bg-surface-muted" />}>
+          <MessEngagementSection mess={mess} onMessMutated={() => void loadMess()} />
+        </Suspense>
+
+        {/* Secondary Order / Subscription Action (demoted below discovery) */}
+        <section className="mt-5 flex flex-col justify-between gap-3 rounded-2xl border border-border bg-surface-subtle p-4 sm:flex-row sm:items-center">
+          <div className="min-w-0">
+            <h2 className="text-sm font-extrabold text-ink">
+              Want to log an Order or meal plan?
+            </h2>
+            <p className="mt-0.5 text-xs text-ink-muted">
+              Optional server-validated Order or weekly/monthly Subscription at {mess.name}.
+            </p>
+          </div>
           <button
             type="button"
             onClick={() => setOrderSheetOpen(true)}
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-terracotta py-3.5 text-[15px] font-bold text-white shadow-cta transition-colors hover:bg-terracotta-dark"
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-brand-border bg-surface px-4 text-xs font-bold text-brand transition-colors hover:bg-brand-soft"
           >
-            <Receipt size={18} weight="bold" aria-hidden="true" />
+            <Receipt size={16} weight="bold" aria-hidden="true" />
             <span>Order / Subscribe</span>
           </button>
-          <Link
-            href={`/messes/${mess.id}/menu`}
-            className="flex w-full items-center justify-center gap-2 rounded-full border border-terracotta-border bg-terracotta-soft py-3.5 text-[15px] font-bold text-terracotta transition-colors hover:bg-surface"
-          >
-            <CalendarBlank size={18} weight="bold" aria-hidden="true" />
-            <span>View Today&apos;s Menu</span>
-          </Link>
-        </div>
-
-        {/* QR Visits, Verified Reviews & Complaints */}
-        <Suspense fallback={<div className="mt-6 h-32 animate-pulse rounded-2xl bg-surface-warm" />}>
-          <MessEngagementSection mess={mess} onMessMutated={() => void loadMess()} />
-        </Suspense>
+        </section>
 
         <OrderSubscribeSheet
           mess={mess}

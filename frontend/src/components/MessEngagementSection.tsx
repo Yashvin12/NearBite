@@ -250,7 +250,7 @@ export function MessEngagementSection({ mess, onMessMutated }: MessEngagementSec
               type="button"
               disabled={qrLoading}
               onClick={handleIssueQr}
-              className="rounded-full bg-terracotta px-4 py-2 text-xs font-bold text-white shadow-cta hover:bg-terracotta-dark disabled:opacity-60"
+              className="min-h-[44px] rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark disabled:opacity-60"
             >
               {qrLoading ? "Generating..." : "Issue Mess QR Token"}
             </button>
@@ -271,12 +271,12 @@ export function MessEngagementSection({ mess, onMessMutated }: MessEngagementSec
               onChange={(e) => setQrInput(e.target.value)}
               placeholder="Paste Mess QR check-in token"
               aria-label="Mess QR check-in token"
-              className="flex-1 rounded-xl border border-border bg-canvas px-3 py-2 font-mono text-xs text-ink placeholder:font-sans placeholder:text-ink-subtle focus:border-terracotta focus:outline-none"
+              className="min-h-[44px] flex-1 rounded-xl border border-border bg-surface-subtle px-3 font-mono text-xs text-ink placeholder:font-sans placeholder:text-ink-subtle focus:border-brand focus:outline-none"
             />
             <button
               type="submit"
               disabled={qrLoading || !qrInput.trim()}
-              className="rounded-xl bg-veg px-4 py-2 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50"
+              className="min-h-[44px] rounded-xl bg-veg px-4 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50"
             >
               {qrLoading ? "Verifying..." : "Verify Visit"}
             </button>
@@ -338,9 +338,9 @@ export function MessEngagementSection({ mess, onMessMutated }: MessEngagementSec
                             type="button"
                             onClick={() => setter(n)}
                             aria-label={`${label} ${n} out of 5`}
-                            className={`flex h-7 w-7 items-center justify-center rounded-lg text-xs font-bold tabular-nums transition-colors ${
+                            className={`flex h-10 w-10 items-center justify-center rounded-lg text-xs font-bold tabular-nums transition-colors ${
                               n <= value
-                                ? "bg-amber text-white"
+                                ? "bg-veg text-white"
                                 : "border border-border bg-surface text-ink-muted hover:text-ink"
                             }`}
                           >
@@ -363,7 +363,7 @@ export function MessEngagementSection({ mess, onMessMutated }: MessEngagementSec
                 <button
                   type="submit"
                   disabled={reviewSubmitting}
-                  className="rounded-full bg-terracotta px-5 py-2 text-xs font-bold text-white shadow-cta hover:bg-terracotta-dark disabled:opacity-60"
+                  className="min-h-[44px] rounded-xl bg-brand px-5 text-xs font-bold text-white hover:bg-brand-dark disabled:opacity-60"
                 >
                   {reviewSubmitting ? "Submitting..." : "Submit Verified Review"}
                 </button>
@@ -442,7 +442,7 @@ export function MessEngagementSection({ mess, onMessMutated }: MessEngagementSec
           <button
             type="button"
             onClick={() => setComplaintOpen((prev) => !prev)}
-            className="shrink-0 rounded-full border border-border px-3.5 py-1.5 text-xs font-semibold text-ink hover:bg-surface-warm"
+            className="min-h-[44px] shrink-0 rounded-xl border border-border px-4 text-xs font-bold text-ink hover:bg-surface-muted"
           >
             {complaintOpen ? "Close" : "Lodge Complaint"}
           </button>
@@ -507,7 +507,7 @@ export function MessEngagementSection({ mess, onMessMutated }: MessEngagementSec
                   <button
                     type="submit"
                     disabled={complaintSubmitting}
-                    className="rounded-full bg-terracotta px-5 py-2 text-xs font-bold text-white shadow-cta hover:bg-terracotta-dark disabled:opacity-60"
+                    className="min-h-[44px] rounded-xl bg-brand px-5 text-xs font-bold text-white hover:bg-brand-dark disabled:opacity-60"
                   >
                     {complaintSubmitting ? "Submitting..." : "Submit Complaint"}
                   </button>
