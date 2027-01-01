@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.db.models import (
     ComplaintStatus,
@@ -1221,3 +1221,69 @@ class ChatbotCustomerActivityResponse(BaseModel):
     subscriptions: list[ChatbotSubscriptionSummaryResponse]
     verified_visits: list[ChatbotVerifiedVisitSummaryResponse]
     complaints: list[ChatbotComplaintSummaryResponse]
+
+
+class ChatbotMessagePayload(BaseModel):
+    message: str = Field(min_length=1, max_length=1000)
+    session_id: str | None = Field(default=None, min_length=1, max_length=128)
+    locality: str | None = Field(default=None, max_length=120)
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lng: float | None = Field(default=None, ge=-180, le=180)
+    mess_id: int | None = Field(default=None, ge=1)
+
+    @field_validator("message")
+    @classmethod
+    def validate_message_not_blank(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("Message cannot be empty")
+        return stripped
+
+    @field_validator("session_id", "locality")
+    @classmethod
+    def strip_optional_text_fields(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("Field cannot be blank")
+        return stripped
+
+
+class ChatbotCouponBadgeResponse(BaseModel):
+    code: str
+    title: str | None = None
+    discount_type: str | None = None
+    discount_value: float | None = None
+
+
+class ChatbotSuggestedMessResponse(BaseModel):
+    id: int | None = None
+    slug: str | None = None
+    name: str
+    effective_price: float | None = None
+    original_price: float | None = None
+    applied_coupon: ChatbotCouponBadgeResponse | None = None
+    distance_km: float | None = None
+    is_open: bool | None = None
+    locality: str | None = None
+    rating: float | None = None
+    dietary: str | None = None
+    monthly_price: float | None = None
+    address: str | None = None
+    contact: str | None = None
+    opening_time: str | None = None
+    closing_time: str | None = None
+    signature_thali_name: str | None = None
+    verified_item_count: int | None = None
+
+
+class ChatbotMessageResponse(BaseModel):
+    session_id: str
+    reply: str
+    suggested_messes: list[ChatbotSuggestedMessResponse] = Field(default_factory=list)
+    quick_replies: list[str] = Field(default_factory=list)
+    source: Literal["n8n", "local_fallback"]
+    response_type: str | None = None
+    is_mock_data: bool = False
+    proposal: ProposalResponse | None = None

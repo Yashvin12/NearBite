@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.routes import admin as admin_routes
 from app.api.routes import auth as auth_routes
+from app.api.routes import chatbot as chatbot_routes
 from app.api.routes import chatbot_tools as chatbot_tools_routes
 from app.api.routes import discovery as discovery_routes
 from app.api.routes import engagement as engagement_routes
@@ -21,6 +22,7 @@ from app.domain.adapters import LocalOtpDeliveryAdapter, build_cache_adapter
 from app.domain.ai_adapters import build_intent_extractor, build_ocr_adapter, build_stt_adapter
 from app.domain.admin import AdminError
 from app.domain.auth import AuthError
+from app.domain.chatbot import ChatbotError, build_chatbot_adapter
 from app.domain.engagement import EngagementError
 from app.domain.owner import OwnerError
 
@@ -52,6 +54,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.intent_extractor = build_intent_extractor(active_settings)
     app.state.stt_port = build_stt_adapter(active_settings)
     app.state.ocr_port = build_ocr_adapter(active_settings)
+    app.state.chatbot_port = build_chatbot_adapter(active_settings)
 
     app.add_middleware(
         CORSMiddleware,
@@ -78,8 +81,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def admin_error_handler(_request: Request, exc: AdminError) -> JSONResponse:
         return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
+    @app.exception_handler(ChatbotError)
+    async def chatbot_error_handler(_request: Request, exc: ChatbotError) -> JSONResponse:
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
     app.include_router(admin_routes.router)
     app.include_router(auth_routes.router)
+    app.include_router(chatbot_routes.router)
     app.include_router(chatbot_tools_routes.router)
     app.include_router(discovery_routes.router)
     app.include_router(engagement_routes.router)
