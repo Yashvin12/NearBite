@@ -379,8 +379,9 @@ def _build_customer_activity_reply(
         reply=(
             f"You have {len(activity['active_orders'])} active order(s), "
             f"{len(activity['past_orders'])} past order(s), "
-            f"{len(activity['subscriptions'])} subscription(s), and "
-            f"{len(activity['verified_visits'])} verified visit(s)."
+            f"{len(activity['subscriptions'])} subscription(s), "
+            f"{len(activity['verified_visits'])} verified visit(s), and "
+            f"{len(activity['complaints'])} complaint(s)."
         ),
         suggested_messes=[],
         quick_replies=list(DEFAULT_DISCOVERY_QUICK_REPLIES),

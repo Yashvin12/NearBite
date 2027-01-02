@@ -64,7 +64,8 @@ Save that public base URL (no trailing slash) as the n8n variable `NEARBITE_BACK
   - `suggested_messes[]` containing `mess_id`, `slug`, `name`, `locality`, `dietary`, `effective_price`, `original_price`, `applied_coupon`, `distance_km`, `is_open`, `rating`, `signature_thali_name`, `verified_item_count`
   - `quick_replies[]`
   - `is_mock_data: false`
-- **Strict typing in `N8nWebhookChatbotAdapter`:** `is_mock_data` must be a boolean (`false`, not `"false"`), and `suggested_messes` items must include `name` and numeric prices/IDs when present.
+- **Strict typing in `N8nWebhookChatbotAdapter`:** `is_mock_data` must be a boolean (`false`, not `"false"`), and `suggested_messes` items must include a non-empty `name` (prices and IDs should be numeric; numeric price strings such as `"₹80"` are also coerced cleanly).
+- **Trailing slashes:** The workflow strips trailing slashes from `NEARBITE_BACKEND_URL` automatically.
 - **East Pune localities:** Tracked in `#14` (`backend/scripts/seed_dev.py` and `SUPPORTED_LOCALITIES` in `backend/app/domain/discovery.py`). The workflow template already recognizes all 12 Pune localities.
 
 ### 5. Verification Checklist

@@ -762,6 +762,7 @@ def test_n8n_mode_routes_customer_activity_in_process_without_calling_webhook(
         assert body["response_type"] == "customer_activity"
         assert body["is_mock_data"] is False
         assert "1 active order(s)" in body["reply"]
+        assert "0 complaint(s)" in body["reply"]
         assert len(webhook_calls) == 0
 
         # Normal discovery query still delegates to n8n webhook
