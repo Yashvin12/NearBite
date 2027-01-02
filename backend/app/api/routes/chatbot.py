@@ -25,12 +25,12 @@ def _get_chatbot_service(
     # Bind the active request DB session at the composition root when offline fallback is active
     # so ChatbotService depends strictly on ChatbotPort without inspecting concrete adapters.
     port: ChatbotPort = request.app.state.chatbot_port
+    tool_service = ChatbotToolService(
+        db=db,
+        settings=settings,
+        cache=request.app.state.cache,
+    )
     if isinstance(port, LocalFallbackChatbotAdapter):
-        tool_service = ChatbotToolService(
-            db=db,
-            settings=settings,
-            cache=request.app.state.cache,
-        )
         port = LocalFallbackChatbotAdapter(
             tool_service=tool_service,
             current_user=current_user,
@@ -42,6 +42,7 @@ def _get_chatbot_service(
         stt_port=request.app.state.stt_port,
         ocr_port=request.app.state.ocr_port,
         cache=request.app.state.cache,
+        tool_service=tool_service,
     )
 
 

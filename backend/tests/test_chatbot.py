@@ -693,6 +693,88 @@ def test_local_fallback_customer_activity_query_scoped_to_auth(
     assert "1 active order(s)" in res_cust.json()["reply"]
 
 
+def test_n8n_mode_routes_customer_activity_in_process_without_calling_webhook(
+    test_settings: Settings,
+    db_session: Session,
+) -> None:
+    world = _seed_world(db_session)
+    db_session.add(
+        Order(
+            customer_id=world.customer.id,
+            mess_id=world.mess_veg.id,
+            thali_id=world.thali_veg.id,
+            coupon_id=world.coupon_veg.id,
+            original_price=Decimal("100.00"),
+            discount_amount=Decimal("20.00"),
+            fee_amount=Decimal("0.00"),
+            final_price=Decimal("80.00"),
+            status=OrderStatus.CONFIRMED,
+            payment_status=PaymentStatus.PAID,
+        )
+    )
+    db_session.commit()
+
+    webhook_calls: list[httpx.Request] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        webhook_calls.append(req)
+        return httpx.Response(200, json={"reply": "From n8n discovery", "suggested_messes": []})
+
+    configured = test_settings.model_copy(
+        update={
+            "n8n_chatbot_webhook_url": "https://example.n8n.cloud/webhook/nearbite-chat",
+            "n8n_chatbot_auth_token": "tok-activity",
+        }
+    )
+    app = create_app(configured)
+    app.state.skip_init_db = True
+    app.state.chatbot_port = N8nWebhookChatbotAdapter(
+        webhook_url="https://example.n8n.cloud/webhook/nearbite-chat",
+        auth_token="tok-activity",
+        transport=httpx.MockTransport(handler),
+    )
+
+    def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    with TestClient(app) as tc:
+        # Anonymous activity query never hits n8n and never exposes data
+        res_anon = tc.post("/api/chatbot/message", json={"message": "show my orders"})
+        assert res_anon.status_code == 200
+        assert res_anon.json()["source"] == "local_fallback"
+        assert res_anon.json()["response_type"] == "text"
+        assert res_anon.json()["is_mock_data"] is False
+        assert "sign in" in res_anon.json()["reply"].lower()
+        assert len(webhook_calls) == 0
+
+        # Verified Customer activity query runs in-process against live DB (no JWT forwarded to n8n)
+        res_cust = tc.post(
+            "/api/chatbot/message",
+            headers=_bearer(world.customer, configured),
+            json={"message": "show my orders", "session_id": "sess-act-1"},
+        )
+        assert res_cust.status_code == 200
+        body = res_cust.json()
+        assert body["session_id"] == "sess-act-1"
+        assert body["source"] == "local_fallback"
+        assert body["response_type"] == "customer_activity"
+        assert body["is_mock_data"] is False
+        assert "1 active order(s)" in body["reply"]
+        assert len(webhook_calls) == 0
+
+        # Normal discovery query still delegates to n8n webhook
+        res_disc = tc.post(
+            "/api/chatbot/message",
+            headers=_bearer(world.customer, configured),
+            json={"message": "veg thali under 90", "session_id": "sess-act-2"},
+        )
+        assert res_disc.status_code == 200
+        assert res_disc.json()["source"] == "n8n"
+        assert len(webhook_calls) == 1
+
+
 def test_build_chatbot_adapter_selects_by_config_and_validates_timeout() -> None:
     local = build_chatbot_adapter(Settings(app_env="test", n8n_chatbot_webhook_url=None))
     assert isinstance(local, LocalFallbackChatbotAdapter)
