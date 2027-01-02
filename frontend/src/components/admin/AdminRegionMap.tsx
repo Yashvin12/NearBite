@@ -62,9 +62,9 @@ export function AdminRegionMap({ mapData }: { mapData: AdminMapData | null }) {
     const map = mapRef.current;
     if (!map || !mapData) return;
     const { region } = mapData;
-    const bounds = L.circle([region.center_lat, region.center_lng], {
-      radius: region.radius_km * 1000,
-    }).getBounds();
+    const bounds = L.latLng(region.center_lat, region.center_lng).toBounds(
+      region.radius_km * 2000,
+    );
     map.fitBounds(bounds, { padding: [24, 24], maxZoom: 14 });
   }, [
     mapData?.region.id,
