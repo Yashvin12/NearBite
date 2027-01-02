@@ -68,7 +68,7 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "={{ String(($vars && $vars.NEARBITE_BACKEND_URL) || ($env && $env.NEARBITE_BACKEND_URL) || '').replace(/\\/+$/, '') }}/api/chatbot/tools/messes/{{ encodeURIComponent($json.mess_identifier) }}{{ $json.detail_query_string }}",
+        "url": "={{ String($vars.NEARBITE_BACKEND_URL ?? '').replace(/\\/+$/, '') }}/api/chatbot/tools/messes/{{ encodeURIComponent($json.mess_identifier) }}{{ $json.detail_query_string }}",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "options": {
@@ -89,7 +89,7 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "={{ String(($vars && $vars.NEARBITE_BACKEND_URL) || ($env && $env.NEARBITE_BACKEND_URL) || '').replace(/\\/+$/, '') }}/api/chatbot/tools/discover?{{ $json.discover_query_string }}",
+        "url": "={{ String($vars.NEARBITE_BACKEND_URL ?? '').replace(/\\/+$/, '') }}/api/chatbot/tools/discover?{{ $json.discover_query_string }}",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "options": {
