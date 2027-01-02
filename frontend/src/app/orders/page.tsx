@@ -245,19 +245,17 @@ function OrdersHubContent() {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setTab(key)}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-bold transition-colors ${
-                      active
-                        ? "border-terracotta bg-terracotta text-white shadow-cta"
-                        : "border-border bg-surface text-ink-muted hover:text-ink"
-                    }`}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-bold transition-colors ${active
+                      ? "border-terracotta bg-terracotta text-white shadow-cta"
+                      : "border-border bg-surface text-ink-muted hover:text-ink"
+                      }`}
                   >
                     <Icon size={15} weight={active ? "fill" : "regular"} aria-hidden="true" />
                     <span>{label}</span>
                     {count !== undefined && count > 0 && (
                       <span
-                        className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
-                          active ? "bg-white/25 text-white" : "bg-surface-warm text-ink"
-                        }`}
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${active ? "bg-white/25 text-white" : "bg-surface-warm text-ink"
+                          }`}
                       >
                         {count}
                       </span>
@@ -464,11 +462,10 @@ function OrdersHubContent() {
                     {notifications.items.map((n) => (
                       <div
                         key={n.id}
-                        className={`flex items-start justify-between gap-3 rounded-2xl border p-4 shadow-warm-sm ${
-                          n.is_read
-                            ? "border-border bg-surface"
-                            : "border-terracotta-border bg-terracotta-soft/50"
-                        }`}
+                        className={`flex items-start justify-between gap-3 rounded-2xl border p-4 shadow-warm-sm ${n.is_read
+                          ? "border-border bg-surface"
+                          : "border-terracotta-border bg-terracotta-soft/50"
+                          }`}
                       >
                         <div>
                           <p className="text-sm font-bold text-ink">{n.title}</p>

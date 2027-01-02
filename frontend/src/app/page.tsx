@@ -31,43 +31,43 @@ const CATEGORY_TILES: {
   image: string;
   alt: string;
 }[] = [
-  {
-    key: "all",
-    label: "All",
-    image: "/images/thali-hero.jpg",
-    alt: "Assorted daily thalis",
-  },
-  {
-    key: "veg",
-    label: "Veg",
-    image: "/images/thali-combo.jpg",
-    alt: "Vegetarian thali meal",
-  },
-  {
-    key: "non-veg",
-    label: "Non-Veg",
-    image: "/images/mess-hall.jpg",
-    alt: "Non-vegetarian mess meal",
-  },
-  {
-    key: "jain",
-    label: "Jain",
-    image: "/images/thali-hero.jpg",
-    alt: "Jain vegetarian thali",
-  },
-  {
-    key: "tiffin",
-    label: "Tiffin",
-    image: "/images/thali-combo.jpg",
-    alt: "Daily tiffin box meal",
-  },
-  {
-    key: "student-mess",
-    label: "Student Mess",
-    image: "/images/mess-hall.jpg",
-    alt: "Student mess dining hall",
-  },
-];
+    {
+      key: "all",
+      label: "All",
+      image: "/images/thali-hero.jpg",
+      alt: "Assorted daily thalis",
+    },
+    {
+      key: "veg",
+      label: "Veg",
+      image: "/images/thali-combo.jpg",
+      alt: "Vegetarian thali meal",
+    },
+    {
+      key: "non-veg",
+      label: "Non-Veg",
+      image: "/images/mess-hall.jpg",
+      alt: "Non-vegetarian mess meal",
+    },
+    {
+      key: "jain",
+      label: "Jain",
+      image: "/images/thali-hero.jpg",
+      alt: "Jain vegetarian thali",
+    },
+    {
+      key: "tiffin",
+      label: "Tiffin",
+      image: "/images/thali-combo.jpg",
+      alt: "Daily tiffin box meal",
+    },
+    {
+      key: "student-mess",
+      label: "Student Mess",
+      image: "/images/mess-hall.jpg",
+      alt: "Student mess dining hall",
+    },
+  ];
 
 export default function HomePage() {
   const router = useRouter();
@@ -195,11 +195,10 @@ export default function HomePage() {
                           setLocality(loc.name);
                           setLocalityOpen(false);
                         }}
-                        className={`flex min-h-[44px] w-full items-center justify-between rounded-lg px-3 text-left text-sm font-semibold transition-colors ${
-                          selected
-                            ? "bg-brand-soft text-brand"
-                            : "text-ink hover:bg-surface-muted"
-                        }`}
+                        className={`flex min-h-[44px] w-full items-center justify-between rounded-lg px-3 text-left text-sm font-semibold transition-colors ${selected
+                          ? "bg-brand-soft text-brand"
+                          : "text-ink hover:bg-surface-muted"
+                          }`}
                       >
                         <span className="truncate">{loc.name}</span>
                         {selected && (
@@ -278,11 +277,10 @@ export default function HomePage() {
                   className="group flex shrink-0 flex-col items-center gap-1.5 focus:outline-none"
                 >
                   <span
-                    className={`relative h-[62px] w-[62px] overflow-hidden rounded-full bg-surface-muted transition-all sm:h-[72px] sm:w-[72px] ${
-                      selected
-                        ? "ring-2 ring-brand ring-offset-2 ring-offset-canvas"
-                        : "ring-1 ring-border group-hover:ring-border-strong"
-                    }`}
+                    className={`relative h-[62px] w-[62px] overflow-hidden rounded-full bg-surface-muted transition-all sm:h-[72px] sm:w-[72px] ${selected
+                      ? "ring-2 ring-brand ring-offset-2 ring-offset-canvas"
+                      : "ring-1 ring-border group-hover:ring-border-strong"
+                      }`}
                   >
                     <img
                       src={image}
@@ -297,11 +295,10 @@ export default function HomePage() {
                     )}
                   </span>
                   <span
-                    className={`max-w-[76px] truncate text-center text-[12px] leading-tight ${
-                      selected
-                        ? "font-extrabold text-brand"
-                        : "font-semibold text-ink-muted group-hover:text-ink"
-                    }`}
+                    className={`max-w-[76px] truncate text-center text-[12px] leading-tight ${selected
+                      ? "font-extrabold text-brand"
+                      : "font-semibold text-ink-muted group-hover:text-ink"
+                      }`}
                   >
                     {label}
                   </span>

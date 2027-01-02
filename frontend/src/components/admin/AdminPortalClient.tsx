@@ -376,21 +376,19 @@ export function AdminPortalClient() {
             key={item.id}
             type="button"
             onClick={() => setTab(item.id)}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition ${
-              tab === item.id
-                ? "border-terracotta bg-terracotta text-white shadow-cta"
-                : "border-border bg-surface text-ink-muted hover:border-border-strong"
-            }`}
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition ${tab === item.id
+              ? "border-terracotta bg-terracotta text-white shadow-cta"
+              : "border-border bg-surface text-ink-muted hover:border-border-strong"
+              }`}
           >
             {item.icon}
             {item.label}
             {item.badge !== undefined && (
               <span
-                className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
-                  tab === item.id
-                    ? "bg-white/20 text-white"
-                    : "bg-terracotta-soft text-terracotta"
-                }`}
+                className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${tab === item.id
+                  ? "bg-white/20 text-white"
+                  : "bg-terracotta-soft text-terracotta"
+                  }`}
               >
                 {item.badge}
               </span>

@@ -43,9 +43,8 @@ export function BottomNav() {
             <Link
               key={href}
               href={href}
-              className={`relative flex min-h-[52px] flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
-                isActive ? "text-brand" : "text-ink-muted hover:text-ink"
-              }`}
+              className={`relative flex min-h-[52px] flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${isActive ? "text-brand" : "text-ink-muted hover:text-ink"
+                }`}
             >
               {isActive && (
                 <span
@@ -87,11 +86,10 @@ export function DesktopNav() {
           <Link
             key={href}
             href={href}
-            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-sm font-semibold whitespace-nowrap transition-colors ${
-              isActive
-                ? "bg-brand-soft text-brand"
-                : "text-ink-muted hover:bg-surface-muted hover:text-ink"
-            }`}
+            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-sm font-semibold whitespace-nowrap transition-colors ${isActive
+              ? "bg-brand-soft text-brand"
+              : "text-ink-muted hover:bg-surface-muted hover:text-ink"
+              }`}
           >
             <Icon
               size={18}
@@ -110,11 +108,10 @@ export function DesktopNav() {
       <Link
         href="/account"
         aria-label="Account and team portals"
-        className={`ml-1 inline-flex h-11 w-11 items-center justify-center rounded-full border transition-colors ${
-          pathname.startsWith("/account")
-            ? "border-brand-border bg-brand-soft text-brand"
-            : "border-border bg-surface text-ink hover:border-border-strong hover:bg-surface-muted"
-        }`}
+        className={`ml-1 inline-flex h-11 w-11 items-center justify-center rounded-full border transition-colors ${pathname.startsWith("/account")
+          ? "border-brand-border bg-brand-soft text-brand"
+          : "border-border bg-surface text-ink hover:border-border-strong hover:bg-surface-muted"
+          }`}
       >
         <UserCircle size={22} weight={pathname.startsWith("/account") ? "fill" : "regular"} aria-hidden="true" />
       </Link>

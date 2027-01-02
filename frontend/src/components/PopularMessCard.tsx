@@ -83,11 +83,10 @@ export function PopularMessCard({
           onClick={() => toggleSaved(mess.id)}
           aria-label={saved ? `Remove ${mess.name} from saved` : `Save ${mess.name}`}
           aria-pressed={saved}
-          className={`absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full backdrop-blur-sm transition-colors ${
-            saved
-              ? "bg-white text-brand"
-              : "bg-black/40 text-white hover:bg-black/55"
-          }`}
+          className={`absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full backdrop-blur-sm transition-colors ${saved
+            ? "bg-white text-brand"
+            : "bg-black/40 text-white hover:bg-black/55"
+            }`}
         >
           <Heart size={20} weight={saved ? "fill" : "bold"} aria-hidden="true" />
         </button>
@@ -170,11 +169,10 @@ export function PopularMessCard({
               onClick={() => onToggleCompare(mess.id)}
               aria-label={isCompared ? `Remove ${mess.name} from compare` : `Compare ${mess.name}`}
               aria-pressed={isCompared}
-              className={`inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border text-[12px] font-bold transition-colors ${
-                isCompared
-                  ? "border-brand bg-brand text-white"
-                  : "border-border bg-surface-subtle text-ink hover:border-brand-border hover:bg-brand-soft hover:text-brand"
-              }`}
+              className={`inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border text-[12px] font-bold transition-colors ${isCompared
+                ? "border-brand bg-brand text-white"
+                : "border-border bg-surface-subtle text-ink hover:border-brand-border hover:bg-brand-soft hover:text-brand"
+                }`}
             >
               <Scales size={15} weight={isCompared ? "fill" : "bold"} aria-hidden="true" />
               <span>{isCompared ? "Added to compare" : "Compare Effective Price"}</span>

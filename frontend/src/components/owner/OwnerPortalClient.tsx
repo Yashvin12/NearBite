@@ -300,19 +300,17 @@ export function OwnerPortalClient() {
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition ${
-                    active
-                      ? "bg-terracotta text-white shadow-cta"
-                      : "border border-border bg-surface text-ink-muted hover:text-ink"
-                  }`}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition ${active
+                    ? "bg-terracotta text-white shadow-cta"
+                    : "border border-border bg-surface text-ink-muted hover:text-ink"
+                    }`}
                 >
                   <Icon size={15} weight={active ? "fill" : "regular"} aria-hidden="true" />
                   {item.label}
                   {item.badge !== undefined && item.badge > 0 && (
                     <span
-                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
-                        active ? "bg-white/25 text-white" : "bg-terracotta-soft text-terracotta"
-                      }`}
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${active ? "bg-white/25 text-white" : "bg-terracotta-soft text-terracotta"
+                        }`}
                     >
                       {item.badge}
                     </span>
