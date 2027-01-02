@@ -357,6 +357,40 @@ class N8nWebhookChatbotAdapter:
         )
 
 
+def _build_customer_activity_reply(
+    *,
+    tool_service: ChatbotToolService,
+    current_user: User | None,
+    session_id: str,
+) -> ChatbotReply:
+    if current_user is None or current_user.role != UserRole.CUSTOMER:
+        return ChatbotReply(
+            session_id=session_id,
+            reply="Please sign in as a Customer to view your Orders, Subscriptions, Verified Visits, or Complaints.",
+            suggested_messes=[],
+            quick_replies=list(DEFAULT_DISCOVERY_QUICK_REPLIES),
+            source="local_fallback",
+            response_type="text",
+            is_mock_data=False,
+        )
+    activity = tool_service.get_customer_activity(current_user)
+    return ChatbotReply(
+        session_id=session_id,
+        reply=(
+            f"You have {len(activity['active_orders'])} active order(s), "
+            f"{len(activity['past_orders'])} past order(s), "
+            f"{len(activity['subscriptions'])} subscription(s), "
+            f"{len(activity['verified_visits'])} verified visit(s), and "
+            f"{len(activity['complaints'])} complaint(s)."
+        ),
+        suggested_messes=[],
+        quick_replies=list(DEFAULT_DISCOVERY_QUICK_REPLIES),
+        source="local_fallback",
+        response_type="customer_activity",
+        is_mock_data=False,
+    )
+
+
 class LocalFallbackChatbotAdapter:
     """Deterministic offline ChatbotPort backed by real database queries."""
 
@@ -383,30 +417,10 @@ class LocalFallbackChatbotAdapter:
 
         lower = request.message.lower()
         if any(k in lower for k in ACTIVITY_KEYWORDS):
-            if self._current_user is None or self._current_user.role != UserRole.CUSTOMER:
-                return ChatbotReply(
-                    session_id=request.session_id,
-                    reply="Please sign in as a Customer to view your Orders, Subscriptions, Verified Visits, or Complaints.",
-                    suggested_messes=[],
-                    quick_replies=list(DEFAULT_DISCOVERY_QUICK_REPLIES),
-                    source="local_fallback",
-                    response_type="text",
-                    is_mock_data=False,
-                )
-            activity = self._tool_service.get_customer_activity(self._current_user)
-            return ChatbotReply(
+            return _build_customer_activity_reply(
+                tool_service=self._tool_service,
+                current_user=self._current_user,
                 session_id=request.session_id,
-                reply=(
-                    f"You have {len(activity['active_orders'])} active order(s), "
-                    f"{len(activity['past_orders'])} past order(s), "
-                    f"{len(activity['subscriptions'])} subscription(s), and "
-                    f"{len(activity['verified_visits'])} verified visit(s)."
-                ),
-                suggested_messes=[],
-                quick_replies=list(DEFAULT_DISCOVERY_QUICK_REPLIES),
-                source="local_fallback",
-                response_type="customer_activity",
-                is_mock_data=False,
             )
 
         customer_id = (
@@ -498,6 +512,7 @@ class ChatbotService:
         stt_port: SpeechToTextPort,
         ocr_port: MenuOCRPort,
         cache: CachePort | None = None,
+        tool_service: ChatbotToolService | None = None,
     ) -> None:
         self._db = db
         self._chatbot_port = chatbot_port
@@ -505,6 +520,7 @@ class ChatbotService:
         self._stt_port = stt_port
         self._ocr_port = ocr_port
         self._cache = cache
+        self._tool_service = tool_service
 
     def _try_handle_owner_command(
         self,
@@ -612,6 +628,15 @@ class ChatbotService:
             )
             if owner_reply is not None:
                 return owner_reply
+
+        # Handle personal activity queries in-process using the verified Customer JWT
+        # so neither personal data nor Customer Bearer tokens are ever forwarded to n8n.
+        if self._tool_service is not None and any(k in cleaned.lower() for k in ACTIVITY_KEYWORDS):
+            return _build_customer_activity_reply(
+                tool_service=self._tool_service,
+                current_user=current_user,
+                session_id=session_id,
+            )
 
         actor = ChatbotActorContext(
             user_id=current_user.id if current_user is not None else None,

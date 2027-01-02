@@ -9,6 +9,9 @@ from app.db.base import Base
 
 
 def build_engine(database_url: str) -> Engine:
+    # Normalize legacy postgres:// URLs injected by some PaaS providers for SQLAlchemy 2.0.
+    if database_url.startswith("postgres://"):
+        database_url = database_url.replace("postgres://", "postgresql://", 1)
     connect_args: dict[str, Any] = {}
     if database_url.startswith("sqlite"):
         connect_args["check_same_thread"] = False

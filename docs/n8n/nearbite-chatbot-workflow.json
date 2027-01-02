@@ -1,0 +1,221 @@
+{
+  "name": "NearBite Chatbot (Live Tool API)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nearbite-chat",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "nb-webhook-trigger",
+      "name": "Webhook (nearbite-chat)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        180,
+        300
+      ],
+      "webhookId": "nearbite-chat",
+      "notes": "Canonical production path: /webhook/nearbite-chat. Configure an n8n Header Auth credential with Name='Authorization' and Value='Bearer <N8N_CHATBOT_AUTH_TOKEN>' matching backend/.env."
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body ?? $input.first().json;\nconst rawMessage = String(body.message ?? '').trim();\nconst lower = rawMessage.toLowerCase();\nconst sessionId = String(body.sessionid ?? body.session_id ?? 'default').trim() || 'default';\nconst location = body.location && typeof body.location === 'object' ? body.location : {};\n\nconst LOCALITIES = [\n  'Viman Nagar',\n  'Kalyani Nagar',\n  'Kharadi',\n  'Wagholi',\n  'Dhanori',\n  'Vishrantwadi',\n  'Yerawada',\n  'Lohegaon',\n  'Shivajinagar',\n  'FC Road',\n  'Kothrud',\n  'Deccan',\n];\n\nlet explicitLocality = null;\nfor (const candidate of LOCALITIES) {\n  if (lower.includes(candidate.toLowerCase())) {\n    explicitLocality = candidate;\n    break;\n  }\n}\nconst defaultLocality = location.locality ? String(location.locality).trim() : null;\n\nlet dietary = null;\nif (lower.includes('jain')) {\n  dietary = 'jain';\n} else if (lower.includes('non-veg') || lower.includes('non veg') || lower.includes('chicken') || lower.includes('egg')) {\n  dietary = 'non-veg';\n} else if (lower.includes('veg') || lower.includes('vegetarian')) {\n  dietary = 'veg';\n}\n\nlet maxPrice = null;\nconst priceMatch = lower.match(/(?:under|below|less\\s+than|max|upto|up\\s+to|<=?)\\s*(?:₹|rs\\.?|inr)?\\s*(\\d+(?:\\.\\d{1,2})?)/);\nif (priceMatch) {\n  maxPrice = Number(priceMatch[1]);\n}\n\nconst minItemsMatch = lower.match(/(\\d+)\\s*\\+?\\s*items?/);\nconst parsedMinItems = minItemsMatch ? Number(minItemsMatch[1]) : null;\nconst minItems = parsedMinItems !== null && parsedMinItems >= 1 && parsedMinItems <= 30 ? parsedMinItems : null;\n\nconst openOnly = /(?:open\\s+now|open\\s+right\\s+now|currently\\s+open|open\\s+messes)/.test(lower);\n\nlet sortBy = 'best_value';\nif (/(?:highest\\s+rated|top\\s+rated|best\\s+rated|rating)/.test(lower)) {\n  sortBy = 'highest_rated';\n} else if (/(?:cheapest|lowest\\s+price|affordable)/.test(lower)) {\n  sortBy = 'lowest_final_price';\n} else if (/(?:nearest|closest|near\\s+me)/.test(lower)) {\n  sortBy = 'nearest';\n}\n\nconst showAll = /(?:all\\s+messes|show\\s+me\\s+all|list\\s+all)/.test(lower);\nconst locality = explicitLocality ?? (!showAll ? defaultLocality : null);\n\nconst NON_MESS_TARGETS = /^(?:under|below|less|max|today|tonight|now|lunch|dinner|breakfast|veg|non|jain|me|all|students?|bachelors?|cheap|affordable|budget)\\b/i;\nconst detailMatch = rawMessage.match(/(?:menu|thali|coupons?|details?|address|timings?)\\s+(?:of|for|at)\\s+([a-zA-Z0-9][a-zA-Z0-9\\s-]{1,60})/i);\nlet messIdentifier = null;\nif (detailMatch) {\n  const candidate = detailMatch[1].replace(/\\s+(?:in|near|at|around|under|below)\\s+.*$/i, '').trim();\n  if (candidate && !NON_MESS_TARGETS.test(candidate)) {\n    messIdentifier = candidate.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || null;\n  }\n}\n\nconst params = {\n  open_only: String(openOnly),\n  sort_by: sortBy,\n  limit: String(showAll ? 20 : 8),\n};\nif (locality) params.locality = locality;\nif (location.lat !== undefined && location.lat !== null && !showAll && !explicitLocality) params.lat = String(location.lat);\nif (location.lng !== undefined && location.lng !== null && !showAll && !explicitLocality) params.lng = String(location.lng);\nif (dietary) params.dietary = dietary;\nif (maxPrice !== null && Number.isFinite(maxPrice)) params.max_price = String(maxPrice);\nif (minItems !== null && Number.isFinite(minItems)) params.min_items = String(minItems);\n\nconst encodeQuery = (obj) => Object.entries(obj)\n  .filter(([, v]) => v !== null && v !== undefined && String(v) !== '')\n  .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)\n  .join('&');\n\nconst detailQuery = {};\nif (location.lat !== undefined && location.lat !== null) detailQuery.lat = String(location.lat);\nif (location.lng !== undefined && location.lng !== null) detailQuery.lng = String(location.lng);\nconst detailQs = encodeQuery(detailQuery);\n\nreturn [{\n  json: {\n    session_id: sessionId,\n    message: rawMessage,\n    route: messIdentifier ? 'detail' : 'discover',\n    mess_identifier: messIdentifier,\n    discover_params: params,\n    discover_query_string: encodeQuery(params),\n    detail_query_string: detailQs ? `?${detailQs}` : '',\n    filters_summary: { locality, dietary, max_price: maxPrice, open_only: openOnly, sort_by: sortBy, show_all: showAll },\n  }\n}];"
+      },
+      "id": "nb-parse-query",
+      "name": "Parse Query & Build Tool Params",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        420,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "route-is-detail",
+              "leftValue": "={{ $json.route }}",
+              "rightValue": "detail",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "nb-route-if",
+      "name": "Is Mess Detail Query?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ String($vars.NEARBITE_BACKEND_URL ?? '').replace(/\\/+$/, '') }}/api/chatbot/tools/messes/{{ encodeURIComponent($json.mess_identifier) }}{{ $json.detail_query_string }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "nb-tool-detail",
+      "name": "GET /api/chatbot/tools/messes/{id}",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        920,
+        180
+      ],
+      "continueOnFail": true,
+      "notes": "Configure a generic Header Auth credential with Name='X-Service-API-Key' and Value='<N8N_SERVICE_API_KEY>'."
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ String($vars.NEARBITE_BACKEND_URL ?? '').replace(/\\/+$/, '') }}/api/chatbot/tools/discover?{{ $json.discover_query_string }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "nb-tool-discover",
+      "name": "GET /api/chatbot/tools/discover",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        920,
+        420
+      ],
+      "continueOnFail": true,
+      "notes": "Passes open_only=false by default and open_only=true only when asked for open messes. Configure Header Auth credential with Name='X-Service-API-Key' and Value='<N8N_SERVICE_API_KEY>'."
+    },
+    {
+      "parameters": {
+        "jsCode": "const parsed = $('Parse Query & Build Tool Params').first().json;\nconst toolResp = $input.first().json;\n\nconst DEFAULT_QUICK_REPLIES = [\n  'Veg thali under ₹90',\n  'Best Effective Price nearby',\n  'Open messes right now',\n  'Highest rated veg mess',\n];\n\nconst mapMess = (m) => ({\n  mess_id: m.mess_id,\n  slug: m.slug,\n  name: m.name,\n  locality: m.locality,\n  dietary: m.dietary,\n  effective_price: m.effective_price,\n  original_price: m.original_price,\n  applied_coupon: m.applied_coupon\n    ? {\n        code: m.applied_coupon.code,\n        title: m.applied_coupon.title,\n        discount_type: m.applied_coupon.discount_type,\n        discount_value: m.applied_coupon.discount_value,\n      }\n    : null,\n  distance_km: m.distance_km,\n  is_open: m.is_open,\n  rating: m.rating,\n  signature_thali_name: m.signature_thali_name,\n  verified_item_count: m.verified_item_count,\n});\n\nconst formatInr = (val) => `₹${Number(val).toFixed(Number.isInteger(Number(val)) ? 0 : 2)}`;\n\nif (parsed.route === 'detail') {\n  if (!toolResp || toolResp.error || !toolResp.mess_id) {\n    return [{\n      json: {\n        session_id: parsed.session_id,\n        type: 'text',\n        reply: `I couldn't find live details for \"${parsed.mess_identifier}\". Try searching by locality or asking for all messes.`,\n        suggested_messes: [],\n        quick_replies: DEFAULT_QUICK_REPLIES,\n        is_mock_data: false,\n      }\n    }];\n  }\n\n  const card = mapMess(toolResp);\n  const couponNote = toolResp.applied_coupon\n    ? ` (${formatInr(toolResp.original_price)} → ${formatInr(toolResp.effective_price)} with ${toolResp.applied_coupon.code})`\n    : ` (${formatInr(toolResp.effective_price)})`;\n  const rejectedNote = Array.isArray(toolResp.rejected_coupons) && toolResp.rejected_coupons.length > 0\n    ? ` Ineligible coupons: ${toolResp.rejected_coupons.map((r) => `${r.code} (${r.reason})`).join(', ')}.`\n    : '';\n\n  return [{\n    json: {\n      session_id: parsed.session_id,\n      type: 'mess_detail',\n      reply: `${toolResp.name} in ${toolResp.locality}: ${toolResp.signature_thali_name}${couponNote}, ${toolResp.verified_item_count} verified Menu Items. Timings: ${toolResp.timings}.${rejectedNote}`,\n      suggested_messes: [card],\n      quick_replies: DEFAULT_QUICK_REPLIES,\n      is_mock_data: false,\n    }\n  }];\n}\n\nif (!toolResp || toolResp.error || !Array.isArray(toolResp.messes)) {\n  return [{\n    json: {\n      session_id: parsed.session_id,\n      type: 'text',\n      reply: 'The live NearBite discovery tool is temporarily unavailable. Please try again in a moment.',\n      suggested_messes: [],\n      quick_replies: DEFAULT_QUICK_REPLIES,\n      is_mock_data: false,\n    }\n  }];\n}\n\nconst messes = toolResp.messes;\nif (messes.length === 0) {\n  const scope = parsed.filters_summary.locality ? ` in ${parsed.filters_summary.locality}` : '';\n  const budget = parsed.filters_summary.max_price !== null ? ` under ${formatInr(parsed.filters_summary.max_price)}` : '';\n  return [{\n    json: {\n      session_id: parsed.session_id,\n      type: 'text',\n      reply: `No matching active Messes found${scope}${budget}. Try raising your budget or checking another locality.`,\n      suggested_messes: [],\n      quick_replies: DEFAULT_QUICK_REPLIES,\n      is_mock_data: false,\n    }\n  }];\n}\n\nconst top = messes[0];\nconst topCoupon = top.applied_coupon\n  ? ` with ${top.applied_coupon.code} (${formatInr(top.original_price)} → ${formatInr(top.effective_price)})`\n  : ` (${formatInr(top.effective_price)} effective price)`;\n\nconst bits = [`Found ${messes.length} matching Mess option(s)`];\nif (parsed.filters_summary.locality) {\n  bits.push(`in ${parsed.filters_summary.locality}`);\n}\nif (parsed.filters_summary.max_price !== null) {\n  bits.push(`under ${formatInr(parsed.filters_summary.max_price)}`);\n}\n\nreturn [{\n  json: {\n    session_id: parsed.session_id,\n    type: 'mess_results',\n    reply: `${bits.join(' ')}. Top pick: ${top.name}${topCoupon}.`,\n    suggested_messes: messes.map(mapMess),\n    quick_replies: DEFAULT_QUICK_REPLIES,\n    is_mock_data: false,\n  }\n}];"
+      },
+      "id": "nb-format-response",
+      "name": "Format Live Chatbot Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "nb-respond",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook (nearbite-chat)": {
+      "main": [
+        [
+          {
+            "node": "Parse Query & Build Tool Params",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Query & Build Tool Params": {
+      "main": [
+        [
+          {
+            "node": "Is Mess Detail Query?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Mess Detail Query?": {
+      "main": [
+        [
+          {
+            "node": "GET /api/chatbot/tools/messes/{id}",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "GET /api/chatbot/tools/discover",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET /api/chatbot/tools/messes/{id}": {
+      "main": [
+        [
+          {
+            "node": "Format Live Chatbot Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET /api/chatbot/tools/discover": {
+      "main": [
+        [
+          {
+            "node": "Format Live Chatbot Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Live Chatbot Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}
